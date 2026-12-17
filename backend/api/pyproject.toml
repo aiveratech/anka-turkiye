@@ -4,13 +4,21 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "anka-backend-api"
-version = "0.1.0"
-description = "Framework-free API contract primitives for ANKA Türkiye"
+version = "0.2.0"
+description = "FastAPI service for ANKA Türkiye"
 requires-python = ">=3.11"
 license = { text = "Proprietary" }
+dependencies = [
+    "fastapi>=0.115,<1",
+    "uvicorn[standard]>=0.30,<1",
+    "anka-data-engine",
+]
 
 [tool.setuptools]
 package-dir = {"" = "src"}
 
 [tool.setuptools.packages.find]
 where = ["src"]
+
+[tool.uv.sources]
+anka-data-engine = { path = "../../engines/data-engine" }
