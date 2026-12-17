@@ -1,4 +1,5 @@
 import unittest
+from unittest.mock import AsyncMock, patch
 from fastapi.testclient import TestClient
 
 from anka_api.app import app, _observations, _lock
@@ -66,6 +67,26 @@ class ApiApplicationTests(unittest.TestCase):
 
     def test_limit_is_bounded(self):
         self.assertEqual(self.client.get("/observations?limit=900").status_code, 422)
+
+    @patch("anka_api.app.AfadEarthquakeClient.fetch_latest", new_callable=AsyncMock)
+    def test_afad_sync_ingests_source_attributed_events(self, fetch_latest):
+        fetch_latest.return_value = [{
+            "record_id": "afad-test-1",
+            "observed_at": "2026-12-17T19:00:00Z",
+            "measurement_type": "earthquake",
+            "value": {"magnitude": 2.8, "depth_km": 7.4, "province": "Sivas"},
+            "unit": None,
+            "longitude": 37.02,
+            "latitude": 39.75,
+            "quality": "unverified",
+        }]
+        response = self.client.post("/sources/afad/earthquakes/sync?limit=10")
+        self.assertEqual(response.status_code, 200)
+        body = response.json()
+        self.assertEqual(body["count"], 1)
+        self.assertEqual(body["source"], "afad-earthquake")
+        self.assertEqual(body["data"][0]["quality"], "unverified")
+        self.assertEqual(body["data"][0]["geometry"]["coordinates"], [37.02, 39.75])
 
 
 if __name__ == "__main__":
