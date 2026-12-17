@@ -379,7 +379,12 @@ async def earthquake_spatial_density(
         )
     else:
         cells: dict[tuple[float, float], list[dict]] = {}
-        for item in _memory_earthquake_rows(observed_from=observed_from, observed_to=observed_to):
+        for item in _memory_earthquake_rows(
+            observed_from=observed_from, observed_to=observed_to,
+            location_query=location_query, min_magnitude=min_magnitude,
+            max_magnitude=max_magnitude, min_depth_km=min_depth_km,
+            max_depth_km=max_depth_km,
+        ):
             if source_id and item.get("source_id") != source_id:
                 continue
             geometry = item.get("geometry") or {}
