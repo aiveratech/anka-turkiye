@@ -24,6 +24,20 @@ _observations: list[dict] = []
 _lock = RLock()
 
 
+def _store_memory_observation(observation: dict) -> dict:
+    """Keep the in-memory prototype idempotent for source records."""
+    source_id = observation.get("source_id")
+    record_id = observation.get("source_record_id")
+    with _lock:
+        if record_id:
+            for index, existing in enumerate(_observations):
+                if existing.get("source_id") == source_id and existing.get("source_record_id") == record_id:
+                    _observations[index] = observation
+                    return observation
+        _observations.append(observation)
+    return observation
+
+
 @asynccontextmanager
 async def lifespan(application: FastAPI):
     database_url = os.getenv("DATABASE_URL")
@@ -144,8 +158,7 @@ async def create_observation(payload: ObservationInput, request: Request):
             if isinstance(value, datetime):
                 result[key] = value.astimezone(timezone.utc).isoformat().replace("+00:00", "Z")
     else:
-        with _lock:
-            _observations.append(result)
+        _store_memory_observation(result)
 
     return {"data": result, "request_id": request.state.request_id}
 
@@ -237,8 +250,7 @@ async def sync_afad_earthquakes(
                 "license_ref": stored["license_ref"],
             }
         else:
-            with _lock:
-                _observations.append(normalized)
+            _store_memory_observation(normalized)
         ingested.append(normalized)
 
     return {
