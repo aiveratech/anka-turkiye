@@ -34,14 +34,20 @@ class PostGisRepositoryTests(unittest.IsolatedAsyncioTestCase):
             await connection.execute("DELETE FROM data_sources WHERE source_id = $1", self.source_id)
         await self.pool.close()
 
-    async def _insert(self, record_id: str, observed_at: datetime, province: str, magnitude: float, depth: float):
+    async def _insert(
+        self, record_id: str, observed_at: datetime, province: str,
+        magnitude: float, depth: float, *, district: str | None = None,
+    ):
+        value = {"province": province, "magnitude": magnitude, "depth_km": depth}
+        if district is not None:
+            value["district"] = district
         return await self.repository.insert_observation({
             "source_id": self.source_id,
             "source_record_id": record_id,
             "observed_at": observed_at,
             "ingested_at": datetime.now(timezone.utc),
             "measurement_type": "earthquake",
-            "value": {"province": province, "magnitude": magnitude, "depth_km": depth},
+            "value": value,
             "unit": None,
             "geometry": {"type": "Point", "coordinates": [37.0, 39.7]},
             "quality": "unverified",
@@ -105,6 +111,28 @@ class PostGisRepositoryTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(density[0]["event_count"], 1)
         self.assertEqual(density[0]["max_magnitude"], 4.5)
 
+
+
+    async def test_province_daily_comparison_applies_location_query_in_postgis(self):
+        observed_at = datetime(2026, 12, 17, 10, 0, tzinfo=timezone.utc)
+        await self._insert(
+            "trend-merkez", observed_at, "Sivas", 4.1, 8.0, district="Merkez"
+        )
+        await self._insert(
+            "trend-gurun", observed_at, "Sivas", 3.2, 12.0, district="Gürün"
+        )
+
+        rows = await self.repository.earthquake_province_daily_comparison(
+            ["Sivas"],
+            observed_from=datetime(2026, 12, 17, 0, 0, tzinfo=timezone.utc),
+            observed_to=datetime(2026, 12, 17, 23, 59, tzinfo=timezone.utc),
+            location_query="Merkez",
+        )
+
+        self.assertEqual(
+            rows,
+            [{"province": "Sivas", "date": "2026-12-17", "event_count": 1}],
+        )
 
 
 
