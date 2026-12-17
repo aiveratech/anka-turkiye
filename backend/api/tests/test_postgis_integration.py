@@ -96,7 +96,7 @@ class PostGisRepositoryTests(unittest.IsolatedAsyncioTestCase):
             source_id=self.source_id,
             observed_from=datetime(2026, 12, 17, 0, 0, tzinfo=timezone.utc),
             observed_to=datetime(2026, 12, 18, 23, 59, tzinfo=timezone.utc),
-            grid_size=0.1,
+            grid_size=10000,
         )
         self.assertEqual(len(density), 1)
         self.assertEqual(density[0]["event_count"], 2)
