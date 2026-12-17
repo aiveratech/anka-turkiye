@@ -290,7 +290,13 @@ class ObservationRepository:
                     AND (value ->> 'depth_km')::float8 >= $6
                   ))
                   AND ($7::float8 IS NULL OR value ->> 'depth_km' IS NULL OR (
-                    value ->> 'depth_km' ~ '^-?[0-9]+([.][0-9]+)?, (observed_at AT TIME ZONE 'UTC')::date
+                    value ->> 'depth_km' ~ '^-?[0-9]+([.][0-9]+)?$'
+                    AND (value ->> 'depth_km')::float8 <= $7
+                  ))
+                  AND ($8::text IS NULL OR concat_ws(' ',
+                    value ->> 'province', value ->> 'district', value ->> 'location'
+                  ) ILIKE '%' || $8 || '%')
+                GROUP BY value ->> 'province', (observed_at AT TIME ZONE 'UTC')::date
                 ORDER BY (observed_at AT TIME ZONE 'UTC')::date ASC, province ASC
                 """,
                 [name.strip().lower() for name in provinces], observed_from, observed_to,
