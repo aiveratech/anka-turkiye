@@ -243,6 +243,27 @@ class ApiApplicationTests(unittest.TestCase):
         self.assertEqual(rows["Sivas"]["max_magnitude"], 4.0)
         self.assertEqual(rows["Sivas"]["avg_depth_km"], 8.0)
 
+    def test_province_detail_returns_summary_and_daily_timeline(self):
+        self.create_event("sivas-detail-1", "2026-12-16T10:00:00Z", "Sivas", 3.0, 6)
+        self.create_event("sivas-detail-2", "2026-12-16T13:00:00Z", "Sivas", 4.2, 10)
+        self.create_event("ankara-detail-1", "2026-12-16T14:00:00Z", "Ankara", 5.1, 5)
+        response = self.client.get("/analytics/earthquakes/province/Sivas")
+        self.assertEqual(response.status_code, 200)
+        data = response.json()["data"]
+        self.assertEqual(data["province"], "Sivas")
+        self.assertEqual(data["summary"]["event_count"], 2)
+        self.assertEqual(data["summary"]["max_magnitude"], 4.2)
+        self.assertEqual(data["summary"]["avg_depth_km"], 8.0)
+        self.assertEqual(data["timeline"][0]["date"], "2026-12-16")
+        self.assertEqual(data["timeline"][0]["event_count"], 2)
+        self.assertIn("risk tahmini değildir", response.json()["notice"])
+
+    def test_province_detail_rejects_invalid_date_range(self):
+        response = self.client.get(
+            "/analytics/earthquakes/province/Sivas?observed_from=2026-12-18T00:00:00Z&observed_to=2026-12-17T00:00:00Z"
+        )
+        self.assertEqual(response.status_code, 422)
+
     @patch("anka_api.app.AfadEarthquakeClient.fetch_latest", new_callable=AsyncMock)
     def test_afad_sync_ingests_source_attributed_events(self, fetch_latest):
         fetch_latest.return_value = [{
