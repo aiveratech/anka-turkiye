@@ -149,6 +149,18 @@ class PostGisRepositoryTests(unittest.IsolatedAsyncioTestCase):
         await self._insert(
             "trend-other-district", observed_at, "Sivas", 4.2, 8.0, district="Gürün"
         )
+        await self.repository.insert_observation({
+            "source_id": self.source_id,
+            "source_record_id": "trend-no-magnitude",
+            "observed_at": observed_at,
+            "ingested_at": datetime.now(timezone.utc),
+            "measurement_type": "earthquake",
+            "value": {"province": "Sivas", "district": "Merkez", "depth_km": 8.0},
+            "unit": None,
+            "geometry": {"type": "Point", "coordinates": [37.0, 39.7]},
+            "quality": "unverified",
+            "license_ref": "test-only",
+        })
 
         rows = await self.repository.earthquake_province_daily_comparison(
             ["Sivas"],
