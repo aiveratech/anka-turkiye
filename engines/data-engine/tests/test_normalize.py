@@ -45,6 +45,19 @@ class NormalizeObservationTests(unittest.TestCase):
         )
         self.assertEqual(result.quality, DataQuality.VERIFIED)
 
+    def test_preserves_structured_earthquake_value(self):
+        result = normalize_observation(
+            {
+                "record_id": "afad-1",
+                "observed_at": "2026-12-17T12:00:00Z",
+                "measurement_type": "earthquake",
+                "value": {"magnitude": 4.1, "depth_km": 7.5, "province": "Sivas"},
+            },
+            SOURCE,
+            ingested_at=INGESTED,
+        )
+        self.assertEqual(result.to_dict()["value"]["province"], "Sivas")
+
     def test_requires_timezone_aware_timestamps(self):
         with self.assertRaises(DataValidationError):
             normalize_observation(
