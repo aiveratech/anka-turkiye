@@ -248,6 +248,10 @@ async def list_observations(
                 observed_from=observed_from, observed_to=observed_to, province=province,
                 min_magnitude=min_magnitude, max_magnitude=max_magnitude,
             )
+            if source_id:
+                earthquake_items = [item for item in earthquake_items if item.get("source_id") == source_id]
+            if measurement_type and measurement_type != "earthquake":
+                earthquake_items = []
             items = [item for item in items if item.get("measurement_type") != "earthquake"] + earthquake_items
         items = sorted(items, key=lambda item: item.get("observed_at", ""), reverse=True)[:limit]
     serialized = [_serialize_observation(item) for item in items]
