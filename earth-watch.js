@@ -1,4 +1,4 @@
-const API=(window.ANKA_API_BASE_URL||'').replace(/\/$/,'');const $=id=>document.getElementById(id);let allItems=[];let currentItems=[];let viewer=null;let layer=null;let densityLayer=[];let densityRequestToken=0;let densityEnabled=false;let densityCacheKey=null;let mapClickHandler=null;let mapRenderToken=0;let timelineRequestToken=0;let provinceBoundaryLayer=null;let provinceBoundaryPromise=null;let provinceChoroplethEnabled=true;
+const API=(window.ANKA_API_BASE_URL||'').replace(/\/$/,'');const $=id=>document.getElementById(id);let allItems=[];let currentItems=[];let viewer=null;let layer=null;let densityLayer=[];let densityRequestToken=0;let densityEnabled=false;let densityCacheKey=null;let mapClickHandler=null;let mapRenderToken=0;let timelineRequestToken=0;let provinceBoundaryLayer=null;let provinceBoundaryPromise=null;let provinceChoroplethEnabled=true;let provinceRenderToken=0;
 const esc=v=>String(v??'—').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const dateOf=v=>new Date(v);const fmt=v=>{const d=dateOf(v);return Number.isNaN(d.getTime())?'Tarih yok':new Intl.DateTimeFormat('tr-TR',{dateStyle:'short',timeStyle:'short',timeZone:'Europe/Istanbul'}).format(d)};
 function renderArchiveCoverage(payload){const data=payload?.data||{};$('archiveCount').textContent=Number.isFinite(Number(data.record_count))?Number(data.record_count).toLocaleString('tr-TR'):'—';$('archiveProvinces').textContent=Number.isFinite(Number(data.province_count))?Number(data.province_count).toLocaleString('tr-TR'):'—';const oldest=data.oldest_observed_at?fmt(data.oldest_observed_at):'En eski kayıt yok';const newest=data.newest_observed_at?fmt(data.newest_observed_at):'En yeni kayıt yok';$('archiveRange').textContent=oldest+' – '+newest;$('archiveNotice').textContent=payload?.notice||'Arşiv kapsamı bilgisi mevcut değil.'}
@@ -9,9 +9,11 @@ function render(){const items=filtered();currentItems=items;renderProvinceChorop
 const PROVINCE_GEOJSON_URL='https://raw.githubusercontent.com/theaiagent/turkiye_iller_geojson/31d266493c7093f1be484b181bb91ec4bf0a232b/turkiye_iller.geojson';
 async function renderProvinceChoropleth(items){
  if(!viewer)return;
+ const renderToken=++provinceRenderToken;
  try{
   if(!provinceBoundaryPromise)provinceBoundaryPromise=Cesium.GeoJsonDataSource.load(PROVINCE_GEOJSON_URL,{clampToGround:true}).then(source=>{provinceBoundaryLayer=source;viewer.dataSources.add(source);return source}).catch(error=>{provinceBoundaryPromise=null;throw error});
   const source=await provinceBoundaryPromise;
+  if(renderToken!==provinceRenderToken)return;
   const counts=new Map(TURKEY_PROVINCES.map(name=>[normalizeProvince(name),0]));
   items.forEach(item=>{const name=String(item.value?.province||'').split(',')[0].trim(),key=normalizeProvince(name);if(counts.has(key))counts.set(key,counts.get(key)+1)});
   const peak=Math.max(1,...counts.values());
