@@ -86,6 +86,28 @@ class ApiApplicationTests(unittest.TestCase):
         self.assertEqual(response.json()["count"], 1)
         self.assertEqual(response.json()["data"][0]["value"]["province"], "Ankara")
 
+    def test_date_filter_applies_to_non_earthquake_observations(self):
+        self.client.post("/observations", json={
+            "source": self.source(),
+            "record_id": "air-old",
+            "observed_at": "2026-12-16T10:00:00Z",
+            "measurement_type": "air.pm25",
+            "value": 12,
+        })
+        self.client.post("/observations", json={
+            "source": self.source(),
+            "record_id": "air-new",
+            "observed_at": "2026-12-17T10:00:00Z",
+            "measurement_type": "air.pm25",
+            "value": 18,
+        })
+        response = self.client.get(
+            "/observations?measurement_type=air.pm25&observed_from=2026-12-17T00:00:00Z"
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()["count"], 1)
+        self.assertEqual(response.json()["data"][0]["source_record_id"], "air-new")
+
     def test_invalid_date_range_is_rejected(self):
         response = self.client.get(
             "/observations?observed_from=2026-12-18T00:00:00Z&observed_to=2026-12-17T00:00:00Z"
