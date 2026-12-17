@@ -385,6 +385,12 @@ async def earthquake_province_comparison_timeline(
             province = str(value.get("province", "")).strip()
             if province.casefold() not in selected:
                 continue
+            try:
+                magnitude = float(value["magnitude"])
+            except (KeyError, TypeError, ValueError):
+                continue
+            if not math.isfinite(magnitude):
+                continue
             day = _parse_observed_at(item["observed_at"]).date().isoformat()
             key = (province, day)
             grouped[key] = grouped.get(key, 0) + 1
