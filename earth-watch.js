@@ -1,4 +1,4 @@
-const API=(window.ANKA_API_BASE_URL||'').replace(/\/$/,'');const $=id=>document.getElementById(id);let allItems=[];let currentItems=[];let viewer=null;let layer=null;let densityLayer=[];let densityRequestToken=0;let densityEnabled=false;let mapClickHandler=null;let mapRenderToken=0;let timelineRequestToken=0;
+const API=(window.ANKA_API_BASE_URL||'').replace(/\/$/,'');const $=id=>document.getElementById(id);let allItems=[];let currentItems=[];let viewer=null;let layer=null;let densityLayer=[];let densityRequestToken=0;let densityEnabled=false;let densityCacheKey=null;let mapClickHandler=null;let mapRenderToken=0;let timelineRequestToken=0;
 const esc=v=>String(v??'—').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const dateOf=v=>new Date(v);const fmt=v=>{const d=dateOf(v);return Number.isNaN(d.getTime())?'Tarih yok':new Intl.DateTimeFormat('tr-TR',{dateStyle:'short',timeStyle:'short',timeZone:'Europe/Istanbul'}).format(d)};
 function renderArchiveCoverage(payload){const data=payload?.data||{};$('archiveCount').textContent=Number.isFinite(Number(data.record_count))?Number(data.record_count).toLocaleString('tr-TR'):'—';$('archiveProvinces').textContent=Number.isFinite(Number(data.province_count))?Number(data.province_count).toLocaleString('tr-TR'):'—';const oldest=data.oldest_observed_at?fmt(data.oldest_observed_at):'En eski kayıt yok';const newest=data.newest_observed_at?fmt(data.newest_observed_at):'En yeni kayıt yok';$('archiveRange').textContent=oldest+' – '+newest;$('archiveNotice').textContent=payload?.notice||'Arşiv kapsamı bilgisi mevcut değil.'}
@@ -42,8 +42,10 @@ function showDetail(item){if(!item)return;const v=item.value||{},coords=item.geo
 function renderEvents(items){$('events').innerHTML=items.length?items.slice(0,40).map((x,i)=>{const v=x.value||{};return '<button type="button" class="event eventbutton" data-event-index="'+i+'"><div class="mag">'+esc(v.magnitude)+'</div><div><b>'+esc(v.location||v.province||v.district||'Konum bilgisi yok')+'</b><small>'+esc(fmt(x.observed_at))+' · Derinlik '+esc(v.depth_km??'—')+' km</small></div></button>'}).join(''):'<p class="muted">Bu filtrelerle eşleşen kayıt bulunamadı.</p>';$('events').querySelectorAll('[data-event-index]').forEach(btn=>btn.addEventListener('click',()=>showDetail(items[Number(btn.dataset.eventIndex)])))}
 async function renderDensity(){
  const token=++densityRequestToken;
- if(!viewer||!densityEnabled){densityLayer.forEach(entity=>viewer?.entities.remove(entity));densityLayer=[];return}
- const period=$('period').value,params=new URLSearchParams({source_id:'afad-earthquake',grid_size:'0.1'});
+ if(!viewer||!densityEnabled){densityLayer.forEach(entity=>viewer?.entities.remove(entity));densityLayer=[];densityCacheKey=null;return}
+ const period=$('period').value,cacheKey='afad-earthquake|'+period;
+ if(densityCacheKey===cacheKey)return;
+ const params=new URLSearchParams({source_id:'afad-earthquake',grid_size:'0.1'});
  if(period!=='all')params.set('observed_from',new Date(Date.now()-Number(period)*3600000).toISOString());
  try{
   const response=await fetch(API+'/analytics/earthquakes/density?'+params.toString(),{headers:{Accept:'application/json'}});
@@ -63,6 +65,8 @@ async function renderDensity(){
    });
    densityLayer.push(entity);
   });
+  densityCacheKey=cacheKey;
+  $('densityToggle').textContent='Yoğunluk: Açık ('+rows.length+' hücre)';
   viewer.scene.requestRender();
  }catch(error){if(token===densityRequestToken)console.warn('Earthquake density layer unavailable',error)}
 }
