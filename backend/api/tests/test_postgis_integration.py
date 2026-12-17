@@ -1,0 +1,86 @@
+"""Real PostgreSQL/PostGIS repository integration tests.
+
+Run with DATABASE_URL set after applying migrations 001 and 002.
+"""
+
+from __future__ import annotations
+
+import os
+import unittest
+from datetime import datetime, timezone
+
+import asyncpg
+
+from anka_api.database import ObservationRepository
+
+
+@unittest.skipUnless(os.getenv("DATABASE_URL"), "DATABASE_URL is required for PostGIS integration tests")
+class PostGisRepositoryTests(unittest.IsolatedAsyncioTestCase):
+    async def asyncSetUp(self):
+        self.pool = await asyncpg.create_pool(os.environ["DATABASE_URL"], min_size=1, max_size=3)
+        self.repository = ObservationRepository(self.pool)
+        self.source_id = "anka-postgis-integration-test"
+        await self.repository.register_source({
+            "source_id": self.source_id,
+            "display_name": "ANKA PostGIS Integration Test",
+            "license_ref": "test-only",
+            "attribution": "ANKA CI",
+        })
+
+    async def asyncTearDown(self):
+        async with self.pool.acquire() as connection:
+            await connection.execute("DELETE FROM observations WHERE source_id = $1", self.source_id)
+            await connection.execute("DELETE FROM data_sources WHERE source_id = $1", self.source_id)
+        await self.pool.close()
+
+    async def _insert(self, record_id: str, observed_at: datetime, province: str, magnitude: float, depth: float):
+        return await self.repository.insert_observation({
+            "source_id": self.source_id,
+            "source_record_id": record_id,
+            "observed_at": observed_at,
+            "ingested_at": datetime.now(timezone.utc),
+            "measurement_type": "earthquake",
+            "value": {"province": province, "magnitude": magnitude, "depth_km": depth},
+            "unit": None,
+            "geometry": {"type": "Point", "coordinates": [37.0, 39.7]},
+            "quality": "unverified",
+            "license_ref": "test-only",
+        })
+
+    async def test_upsert_date_filter_and_province_analytics(self):
+        first_time = datetime(2026, 12, 17, 10, 0, tzinfo=timezone.utc)
+        updated = await self._insert("event-1", first_time, "Sivas", 4.2, 8.0)
+        same = await self._insert("event-1", first_time, "Sivas", 4.5, 10.0)
+        self.assertEqual(updated["observation_id"], same["observation_id"])
+
+        await self._insert(
+            "event-2",
+            datetime(2026, 12, 18, 10, 0, tzinfo=timezone.utc),
+            "Sivas",
+            3.1,
+            6.0,
+        )
+        rows = await self.repository.list_observations(
+            source_id=self.source_id,
+            measurement_type="earthquake",
+            observed_from=datetime(2026, 12, 17, 0, 0, tzinfo=timezone.utc),
+            observed_to=datetime(2026, 12, 17, 23, 59, tzinfo=timezone.utc),
+            province="Sivas",
+            min_magnitude=4.0,
+            limit=20,
+        )
+        self.assertEqual(len(rows), 1)
+        self.assertEqual(rows[0]["value"]["magnitude"], 4.5)
+
+        summary = await self.repository.earthquake_province_summary(
+            observed_from=datetime(2026, 12, 17, 0, 0, tzinfo=timezone.utc),
+            observed_to=datetime(2026, 12, 18, 23, 59, tzinfo=timezone.utc),
+        )
+        sivas = next(row for row in summary if row["province"] == "Sivas")
+        self.assertEqual(sivas["event_count"], 2)
+        self.assertEqual(sivas["max_magnitude"], 4.5)
+        self.assertEqual(sivas["avg_depth_km"], 8.0)
+
+
+if __name__ == "__main__":
+    unittest.main()
