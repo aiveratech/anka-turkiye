@@ -362,16 +362,21 @@ async def earthquake_province_detail(
         )
         summary = result["summary"]
         timeline = result["timeline"]
+        magnitude_distribution = result.get("magnitude_distribution", [])
     else:
         events = _memory_earthquake_rows(
             observed_from=observed_from, observed_to=observed_to, province=province
         )
         magnitudes, depths = [], []
+        bands = {"<2": 0, "2–2.9": 0, "3–3.9": 0, "4–4.9": 0, "5–5.9": 0, "6+": 0}
         grouped: dict[str, list[dict]] = {}
         for event in events:
             value = event.get("value") if isinstance(event.get("value"), dict) else {}
             try:
-                magnitudes.append(float(value["magnitude"]))
+                magnitude = float(value["magnitude"])
+                magnitudes.append(magnitude)
+                band = "<2" if magnitude < 2 else "2–2.9" if magnitude < 3 else "3–3.9" if magnitude < 4 else "4–4.9" if magnitude < 5 else "5–5.9" if magnitude < 6 else "6+"
+                bands[band] += 1
             except (KeyError, TypeError, ValueError):
                 pass
             try:
@@ -386,6 +391,7 @@ async def earthquake_province_detail(
             "avg_depth_km": sum(depths) / len(depths) if depths else None,
             "latest_observed_at": max((_parse_observed_at(e["observed_at"]) for e in events), default=None),
         }
+        magnitude_distribution = [{"magnitude_band": band, "event_count": count} for band, count in bands.items() if count]
         timeline = []
         for day, day_events in sorted(grouped.items()):
             day_magnitudes = []
@@ -402,6 +408,7 @@ async def earthquake_province_detail(
             "province": province,
             "summary": _serialize_observation(summary),
             "timeline": [_serialize_observation(row) for row in timeline],
+            "magnitude_distribution": [_serialize_observation(row) for row in magnitude_distribution],
         },
         "request_id": request.state.request_id,
         "notice": "Analiz yalnızca ANKA'da saklanan ve il bilgisi eşleşen deprem gözlemlerini kapsar; tam tarihsel arşiv veya risk tahmini değildir.",
