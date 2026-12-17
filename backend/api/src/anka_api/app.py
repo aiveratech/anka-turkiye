@@ -70,6 +70,9 @@ def _memory_earthquake_rows(
     province: str | None = None,
     min_magnitude: float | None = None,
     max_magnitude: float | None = None,
+    location_query: str | None = None,
+    min_depth_km: float | None = None,
+    max_depth_km: float | None = None,
 ) -> list[dict]:
     with _lock:
         rows = [dict(item) for item in _observations]
@@ -85,6 +88,10 @@ def _memory_earthquake_rows(
             continue
         if province and str(value.get("province", "")).casefold() != province.casefold():
             continue
+        if location_query:
+            searchable = " ".join(str(value.get(key, "")) for key in ("province", "district", "location"))
+            if location_query.casefold() not in searchable.casefold():
+                continue
         try:
             magnitude = float(value["magnitude"])
         except (KeyError, TypeError, ValueError):
@@ -93,6 +100,16 @@ def _memory_earthquake_rows(
             continue
         if max_magnitude is not None and (magnitude is None or magnitude > max_magnitude):
             continue
+        if min_depth_km is not None or max_depth_km is not None:
+            if value.get("depth_km") is not None:
+                try:
+                    depth = float(value["depth_km"])
+                except (TypeError, ValueError):
+                    continue
+                if min_depth_km is not None and depth < min_depth_km:
+                    continue
+                if max_depth_km is not None and depth > max_depth_km:
+                    continue
         filtered.append(item)
     return filtered
 
@@ -292,7 +309,12 @@ async def earthquake_province_analytics(
         )
     else:
         grouped: dict[str, list[dict]] = {}
-        for item in _memory_earthquake_rows(observed_from=observed_from, observed_to=observed_to):
+        for item in _memory_earthquake_rows(
+            observed_from=observed_from, observed_to=observed_to,
+            min_magnitude=min_magnitude, max_magnitude=max_magnitude,
+            location_query=location_query, min_depth_km=min_depth_km,
+            max_depth_km=max_depth_km,
+        ):
             value = item.get("value") if isinstance(item.get("value"), dict) else {}
             province = str(value.get("province", "")).strip()
             if province:
@@ -334,14 +356,26 @@ async def earthquake_spatial_density(
     observed_from: datetime | None = Query(default=None, description="Inclusive ISO-8601 timestamp with timezone"),
     observed_to: datetime | None = Query(default=None, description="Inclusive ISO-8601 timestamp with timezone"),
     grid_size_m: float = Query(default=10000, ge=2000, le=50000),
+    location_query: str | None = Query(default=None, min_length=1, max_length=120),
+    min_magnitude: float | None = Query(default=None, ge=0, le=10),
+    max_magnitude: float | None = Query(default=None, ge=0, le=10),
+    min_depth_km: float | None = Query(default=None, ge=0, le=1000),
+    max_depth_km: float | None = Query(default=None, ge=0, le=1000),
 ):
-    """Aggregate stored earthquake coordinates into display-only equal-area metric density cells."""
+    """Aggregate filtered stored earthquake coordinates into display-only equal-area metric cells."""
     _validate_date_range(observed_from, observed_to)
+    if min_magnitude is not None and max_magnitude is not None and min_magnitude > max_magnitude:
+        raise HTTPException(status_code=422, detail="min_magnitude must be <= max_magnitude")
+    if min_depth_km is not None and max_depth_km is not None and min_depth_km > max_depth_km:
+        raise HTTPException(status_code=422, detail="min_depth_km must be <= max_depth_km")
     repository = getattr(request.app.state, "repository", None)
     if repository is not None:
         rows = await repository.earthquake_spatial_density(
             source_id=source_id, observed_from=observed_from,
             observed_to=observed_to, grid_size=grid_size_m,
+            location_query=location_query, min_magnitude=min_magnitude,
+            max_magnitude=max_magnitude, min_depth_km=min_depth_km,
+            max_depth_km=max_depth_km,
         )
     else:
         cells: dict[tuple[float, float], list[dict]] = {}
