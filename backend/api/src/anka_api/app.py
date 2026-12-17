@@ -332,17 +332,21 @@ async def earthquake_timeline(
     request: Request,
     observed_from: datetime | None = Query(default=None, description="Inclusive ISO-8601 timestamp with timezone"),
     observed_to: datetime | None = Query(default=None, description="Inclusive ISO-8601 timestamp with timezone"),
+    source_id: str | None = Query(default=None, min_length=1, max_length=128),
 ):
     """Return daily earthquake counts and magnitude/depth summaries for stored observations."""
+
     _validate_date_range(observed_from, observed_to)
     repository = getattr(request.app.state, "repository", None)
     if repository is not None:
         rows = await repository.earthquake_daily_timeline(
-            observed_from=observed_from, observed_to=observed_to
+            observed_from=observed_from, observed_to=observed_to, source_id=source_id
         )
     else:
         grouped: dict[str, list[dict]] = {}
         for item in _memory_earthquake_rows(observed_from=observed_from, observed_to=observed_to):
+            if source_id and item.get("source_id") != source_id:
+                continue
             day = _parse_observed_at(item["observed_at"]).date().isoformat()
             grouped.setdefault(day, []).append(item)
         rows = []
