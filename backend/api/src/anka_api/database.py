@@ -214,9 +214,14 @@ class ObservationRepository:
         source_id: str | None = None,
         observed_from: datetime | None = None,
         observed_to: datetime | None = None,
-        grid_size: float = 0.1,
+        grid_size: float = 10000,
+        location_query: str | None = None,
+        min_magnitude: float | None = None,
+        max_magnitude: float | None = None,
+        min_depth_km: float | None = None,
+        max_depth_km: float | None = None,
     ) -> list[dict[str, Any]]:
-        """Aggregate stored earthquake points into equal-area metric grid cells (EPSG:6933)."""
+        """Aggregate filtered earthquake points into equal-area metric cells (EPSG:6933)."""
         async with self._pool.acquire() as connection:
             rows = await connection.fetch(
                 """
@@ -230,6 +235,102 @@ class ObservationRepository:
                       AND ($1::text IS NULL OR source_id = $1)
                       AND ($2::timestamptz IS NULL OR observed_at >= $2)
                       AND ($3::timestamptz IS NULL OR observed_at <= $3)
+                      AND ($5::text IS NULL OR concat_ws(' ',
+                          value ->> 'province', value ->> 'district', value ->> 'location'
+                      ) ILIKE '%' || $5 || '%')
+                      AND ($6::double precision IS NULL OR CASE
+                          WHEN value ->> 'magnitude' ~ '^-?[0-9]+([.][0-9]+)?
+                    ST_X(ST_Transform(ST_Centroid(cell), 4326)) AS longitude,
+                    ST_Y(ST_Transform(ST_Centroid(cell), 4326)) AS latitude,
+                    count(*)::bigint AS event_count,
+                    max(CASE
+                        WHEN value ->> 'magnitude' ~ '^-?[0-9]+([.][0-9]+)?$'
+                        THEN (value ->> 'magnitude')::double precision
+                    END) AS max_magnitude,
+                    avg(CASE
+                        WHEN value ->> 'depth_km' ~ '^-?[0-9]+([.][0-9]+)?$'
+                        THEN (value ->> 'depth_km')::double precision
+                    END) AS avg_depth_km
+                FROM cells
+                GROUP BY cell
+                ORDER BY event_count DESC, latitude, longitude
+                """,
+                source_id, observed_from, observed_to, grid_size, location_query,
+                min_magnitude, max_magnitude, min_depth_km, max_depth_km,
+            )
+        return [dict(row) for row in rows]
+
+                          THEN (value ->> 'magnitude')::double precision >= $6
+                          ELSE false END)
+                      AND ($7::double precision IS NULL OR CASE
+                          WHEN value ->> 'magnitude' ~ '^-?[0-9]+([.][0-9]+)?
+                    ST_X(ST_Transform(ST_Centroid(cell), 4326)) AS longitude,
+                    ST_Y(ST_Transform(ST_Centroid(cell), 4326)) AS latitude,
+                    count(*)::bigint AS event_count,
+                    max(CASE
+                        WHEN value ->> 'magnitude' ~ '^-?[0-9]+([.][0-9]+)?$'
+                        THEN (value ->> 'magnitude')::double precision
+                    END) AS max_magnitude,
+                    avg(CASE
+                        WHEN value ->> 'depth_km' ~ '^-?[0-9]+([.][0-9]+)?$'
+                        THEN (value ->> 'depth_km')::double precision
+                    END) AS avg_depth_km
+                FROM cells
+                GROUP BY cell
+                ORDER BY event_count DESC, latitude, longitude
+                """,
+                source_id, observed_from, observed_to, grid_size,
+            )
+        return [dict(row) for row in rows]
+
+                          THEN (value ->> 'magnitude')::double precision <= $7
+                          ELSE false END)
+                      AND ($8::double precision IS NULL OR value ->> 'depth_km' IS NULL OR CASE
+                          WHEN value ->> 'depth_km' ~ '^-?[0-9]+([.][0-9]+)?
+                    ST_X(ST_Transform(ST_Centroid(cell), 4326)) AS longitude,
+                    ST_Y(ST_Transform(ST_Centroid(cell), 4326)) AS latitude,
+                    count(*)::bigint AS event_count,
+                    max(CASE
+                        WHEN value ->> 'magnitude' ~ '^-?[0-9]+([.][0-9]+)?$'
+                        THEN (value ->> 'magnitude')::double precision
+                    END) AS max_magnitude,
+                    avg(CASE
+                        WHEN value ->> 'depth_km' ~ '^-?[0-9]+([.][0-9]+)?$'
+                        THEN (value ->> 'depth_km')::double precision
+                    END) AS avg_depth_km
+                FROM cells
+                GROUP BY cell
+                ORDER BY event_count DESC, latitude, longitude
+                """,
+                source_id, observed_from, observed_to, grid_size,
+            )
+        return [dict(row) for row in rows]
+
+                          THEN (value ->> 'depth_km')::double precision >= $8
+                          ELSE false END)
+                      AND ($9::double precision IS NULL OR value ->> 'depth_km' IS NULL OR CASE
+                          WHEN value ->> 'depth_km' ~ '^-?[0-9]+([.][0-9]+)?
+                    ST_X(ST_Transform(ST_Centroid(cell), 4326)) AS longitude,
+                    ST_Y(ST_Transform(ST_Centroid(cell), 4326)) AS latitude,
+                    count(*)::bigint AS event_count,
+                    max(CASE
+                        WHEN value ->> 'magnitude' ~ '^-?[0-9]+([.][0-9]+)?$'
+                        THEN (value ->> 'magnitude')::double precision
+                    END) AS max_magnitude,
+                    avg(CASE
+                        WHEN value ->> 'depth_km' ~ '^-?[0-9]+([.][0-9]+)?$'
+                        THEN (value ->> 'depth_km')::double precision
+                    END) AS avg_depth_km
+                FROM cells
+                GROUP BY cell
+                ORDER BY event_count DESC, latitude, longitude
+                """,
+                source_id, observed_from, observed_to, grid_size,
+            )
+        return [dict(row) for row in rows]
+
+                          THEN (value ->> 'depth_km')::double precision <= $9
+                          ELSE false END)
                 )
                 SELECT
                     ST_X(ST_Transform(ST_Centroid(cell), 4326)) AS longitude,
