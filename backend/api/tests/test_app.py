@@ -109,19 +109,30 @@ class ApiApplicationTests(unittest.TestCase):
         self.assertEqual(response.json()["data"][0]["source_record_id"], "air-new")
 
 
-    def test_afad_archive_coverage_reports_stored_records(self):
+    def test_afad_archive_coverage_reports_only_afad_stored_records(self):
+        afad_source = self.source()
+        afad_source["source_id"] = "afad-earthquake"
         self.client.post("/observations", json={
-            "source": self.source(),
+            "source": afad_source,
             "record_id": "coverage-event-1",
             "observed_at": "2026-12-17T10:00:00Z",
             "measurement_type": "earthquake",
             "value": {"magnitude": 3.8, "province": "Sivas"},
+        })
+        self.client.post("/observations", json={
+            "source": self.source(),
+            "record_id": "other-source-event",
+            "observed_at": "2026-12-17T11:00:00Z",
+            "measurement_type": "earthquake",
+            "value": {"magnitude": 4.1, "province": "Ankara"},
         })
         response = self.client.get("/sources/afad/earthquakes/coverage")
         self.assertEqual(response.status_code, 200)
         payload = response.json()
         self.assertEqual(payload["data"]["record_count"], 1)
         self.assertEqual(payload["data"]["province_count"], 1)
+        self.assertEqual(payload["data"]["oldest_observed_at"], "2026-12-17T10:00:00Z")
+        self.assertEqual(payload["data"]["newest_observed_at"], "2026-12-17T10:00:00Z")
         self.assertEqual(payload["coverage_status"], "stored_records_only")
         self.assertIn("eksiksizliğini garanti etmez", payload["notice"])
 
