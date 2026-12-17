@@ -1,0 +1,16 @@
+[build-system]
+requires = ["setuptools>=69"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "anka-backend-api"
+version = "0.1.0"
+description = "Framework-free API contract primitives for ANKA Türkiye"
+requires-python = ">=3.11"
+license = { text = "Proprietary" }
+
+[tool.setuptools]
+package-dir = {"" = "src"}
+
+[tool.setuptools.packages.find]
+where = ["src"]
