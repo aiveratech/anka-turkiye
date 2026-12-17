@@ -45,7 +45,7 @@ async function renderDensity(){
  if(!viewer||!densityEnabled){densityLayer.forEach(entity=>viewer?.entities.remove(entity));densityLayer=[];densityCacheKey=null;return}
  const period=$('period').value,cacheKey='afad-earthquake|'+period;
  if(densityCacheKey===cacheKey)return;
- const params=new URLSearchParams({source_id:'afad-earthquake',grid_size:'0.1'});
+ const params=new URLSearchParams({source_id:'afad-earthquake',grid_size_m:'10000'});
  if(period!=='all')params.set('observed_from',new Date(Date.now()-Number(period)*3600000).toISOString());
  try{
   const response=await fetch(API+'/analytics/earthquakes/density?'+params.toString(),{headers:{Accept:'application/json'}});
