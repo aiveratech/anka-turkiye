@@ -37,10 +37,12 @@ async function loadProvinceDetail(province){
   if(!response.ok)throw Error('province detail HTTP '+response.status);
   const payload=await response.json();
   if(token!==provinceDetailRequestToken)return;
-  const data=payload.data||{},summary=data.summary||{},timeline=data.timeline||[];
+  const data=payload.data||{},summary=data.summary||{},timeline=data.timeline||[],distribution=data.magnitude_distribution||[];
   const depth=summary.avg_depth_km==null?'—':Number(summary.avg_depth_km).toFixed(1)+' km';
   const latest=summary.latest_observed_at?fmt(summary.latest_observed_at):'—';
-  panel.innerHTML='<b>'+esc(data.province||province)+' · İl analizi</b><div class="province-detail-stats"><span><strong>'+Number(summary.event_count||0).toLocaleString('tr-TR')+'</strong><small>Kayıt</small></span><span><strong>'+(summary.max_magnitude==null?'—':Number(summary.max_magnitude).toFixed(1))+'</strong><small>En yüksek büyüklük</small></span><span><strong>'+esc(depth)+'</strong><small>Ort. derinlik</small></span></div><p>Son kayıt: '+esc(latest)+'</p><div class="province-detail-days">'+(timeline.length?timeline.slice(-7).map(day=>'<span><b>'+Number(day.event_count).toLocaleString('tr-TR')+'</b><small>'+esc(day.date)+'</small></span>').join(''):'<small>Seçili aralıkta kayıt yok.</small>')+'</div><small class="muted">'+esc(payload.notice||'')+'</small>';
+  const peak=Math.max(1,...distribution.map(row=>Number(row.event_count)||0));
+  const bars=distribution.length?distribution.map(row=>'<div class="province-mag-row"><span>'+esc(row.magnitude_band)+'</span><i><b style="width:'+((Number(row.event_count)||0)/peak*100)+'%"></b></i><strong>'+Number(row.event_count).toLocaleString('tr-TR')+'</strong></div>').join(''):'<small>Seçili aralıkta büyüklük kaydı yok.</small>';
+  panel.innerHTML='<b>'+esc(data.province||province)+' · İl analizi</b><div class="province-detail-stats"><span><strong>'+Number(summary.event_count||0).toLocaleString('tr-TR')+'</strong><small>Kayıt</small></span><span><strong>'+(summary.max_magnitude==null?'—':Number(summary.max_magnitude).toFixed(1))+'</strong><small>En yüksek büyüklük</small></span><span><strong>'+esc(depth)+'</strong><small>Ort. derinlik</small></span></div><p>Son kayıt: '+esc(latest)+'</p><div class="province-mag-distribution"><b>Büyüklük dağılımı</b>'+bars+'</div><div class="province-detail-days">'+(timeline.length?timeline.slice(-7).map(day=>'<span><b>'+Number(day.event_count).toLocaleString('tr-TR')+'</b><small>'+esc(day.date)+'</small></span>').join(''):'<small>Seçili aralıkta kayıt yok.</small>')+'</div><small class="muted">'+esc(payload.notice||'')+'</small>';
  }catch(error){
   if(token!==provinceDetailRequestToken)return;
   panel.innerHTML='<b>'+esc(province)+' · İl analizi</b><p>Detay servisine erişilemedi. Mevcut il listesi kullanılabilir.</p>';
