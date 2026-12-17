@@ -408,18 +408,6 @@ class ObservationRepository:
             )
         return [dict(row) for row in rows]
 
-                    AND (value ->> 'depth_km')::float8 <= $7
-                  ))
-                  AND ($8::text IS NULL OR concat_ws(' ',
-                    value ->> 'province', value ->> 'district', value ->> 'location'
-                  ) ILIKE '%' || $8 || '%')
-                GROUP BY value ->> 'province', (observed_at AT TIME ZONE 'UTC')::date
-                ORDER BY (observed_at AT TIME ZONE 'UTC')::date ASC, province ASC
-                """,
-                [name.strip().lower() for name in provinces], observed_from, observed_to,
-                min_magnitude, max_magnitude, min_depth_km, max_depth_km,
-            )
-        return [dict(row) for row in rows]
 
 
     async def earthquake_daily_timeline(
