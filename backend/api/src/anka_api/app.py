@@ -17,6 +17,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from anka_data.models import SourceMetadata
 from anka_data.normalize import DataValidationError, normalize_observation
 from anka_api.database import ObservationRepository
+from afad_source import AFAD_SOURCE, AfadEarthquakeClient, AfadSourceError
 
 
 _observations: list[dict] = []
@@ -186,3 +187,64 @@ async def list_observations(
             items = [item for item in items if item["measurement_type"] == measurement_type]
         items = items[-limit:]
     return {"data": items, "count": len(items), "request_id": request.state.request_id}
+
+
+@app.post("/sources/afad/earthquakes/sync")
+async def sync_afad_earthquakes(
+    request: Request,
+    limit: int = 100,
+    min_magnitude: float | None = None,
+):
+    """Fetch latest AFAD events and ingest them with source attribution."""
+    client = AfadEarthquakeClient()
+    try:
+        records = await client.fetch_latest(limit=limit, min_magnitude=min_magnitude)
+    except (AfadSourceError, ValueError) as error:
+        raise HTTPException(status_code=502, detail=str(error)) from error
+
+    source = SourceMetadata(**AFAD_SOURCE)
+    repository = getattr(request.app.state, "repository", None)
+    ingested: list[dict] = []
+    for record in records:
+        try:
+            observation = normalize_observation(
+                record, source, ingested_at=datetime.now(timezone.utc)
+            )
+        except (DataValidationError, ValueError) as error:
+            # Do not silently store malformed upstream records.
+            continue
+        normalized = observation.to_dict()
+        if repository is not None:
+            await repository.register_source(AFAD_SOURCE)
+            stored = await repository.insert_observation(normalized)
+            stored_value = stored.get("value")
+            if isinstance(stored_value, str):
+                stored_value = json.loads(stored_value)
+            normalized = {
+                "observation_id": stored.get("observation_id"),
+                "source_id": stored["source_id"],
+                "source_record_id": stored.get("source_record_id"),
+                "observed_at": stored["observed_at"].isoformat() if isinstance(stored["observed_at"], datetime) else stored["observed_at"],
+                "ingested_at": stored["ingested_at"].isoformat() if isinstance(stored["ingested_at"], datetime) else stored["ingested_at"],
+                "measurement_type": stored["measurement_type"],
+                "value": stored_value,
+                "unit": stored.get("unit"),
+                "geometry": (
+                    {"type": "Point", "coordinates": [stored["longitude"], stored["latitude"]]}
+                    if stored.get("longitude") is not None else None
+                ),
+                "quality": stored["quality"],
+                "license_ref": stored["license_ref"],
+            }
+        else:
+            with _lock:
+                _observations.append(normalized)
+        ingested.append(normalized)
+
+    return {
+        "data": ingested,
+        "count": len(ingested),
+        "source": AFAD_SOURCE["source_id"],
+        "request_id": request.state.request_id,
+        "notice": "AFAD is the originating source; observations are marked unverified pending ANKA validation.",
+    }
