@@ -24,13 +24,36 @@ async function renderProvinceChoropleth(items){
 
 const TURKEY_PROVINCES=["Adana","Adıyaman","Afyonkarahisar","Ağrı","Amasya","Ankara","Antalya","Artvin","Aydın","Balıkesir","Bilecik","Bingöl","Bitlis","Bolu","Burdur","Bursa","Çanakkale","Çankırı","Çorum","Denizli","Diyarbakır","Edirne","Elazığ","Erzincan","Erzurum","Eskişehir","Gaziantep","Giresun","Gümüşhane","Hakkâri","Hatay","Isparta","Mersin","İstanbul","İzmir","Kars","Kastamonu","Kayseri","Kırklareli","Kırşehir","Kocaeli","Konya","Kütahya","Malatya","Manisa","Kahramanmaraş","Mardin","Muğla","Muş","Nevşehir","Niğde","Ordu","Rize","Sakarya","Samsun","Siirt","Sinop","Sivas","Tekirdağ","Tokat","Trabzon","Tunceli","Şanlıurfa","Uşak","Van","Yozgat","Zonguldak","Aksaray","Bayburt","Karaman","Kırıkkale","Batman","Şırnak","Bartın","Ardahan","Iğdır","Yalova","Karabük","Kilis","Osmaniye","Düzce"];
 function normalizeProvince(value){return String(value||'').trim().toLocaleLowerCase('tr-TR').replace(/ı/g,'i')}
+let provinceDetailRequestToken=0;
+async function loadProvinceDetail(province){
+ const token=++provinceDetailRequestToken;
+ const panel=$('provinceDetail');
+ panel.innerHTML='<b>'+esc(province)+' · İl analizi</b><p>Analiz yükleniyor…</p>';
+ const params=new URLSearchParams();
+ const period=$('period').value;
+ if(period!=='all')params.set('observed_from',new Date(Date.now()-Number(period)*3600000).toISOString());
+ try{
+  const response=await fetch(API+'/analytics/earthquakes/province/'+encodeURIComponent(province)+'?'+params.toString(),{headers:{Accept:'application/json'}});
+  if(!response.ok)throw Error('province detail HTTP '+response.status);
+  const payload=await response.json();
+  if(token!==provinceDetailRequestToken)return;
+  const data=payload.data||{},summary=data.summary||{},timeline=data.timeline||[];
+  const depth=summary.avg_depth_km==null?'—':Number(summary.avg_depth_km).toFixed(1)+' km';
+  const latest=summary.latest_observed_at?fmt(summary.latest_observed_at):'—';
+  panel.innerHTML='<b>'+esc(data.province||province)+' · İl analizi</b><div class="province-detail-stats"><span><strong>'+Number(summary.event_count||0).toLocaleString('tr-TR')+'</strong><small>Kayıt</small></span><span><strong>'+(summary.max_magnitude==null?'—':Number(summary.max_magnitude).toFixed(1))+'</strong><small>En yüksek büyüklük</small></span><span><strong>'+esc(depth)+'</strong><small>Ort. derinlik</small></span></div><p>Son kayıt: '+esc(latest)+'</p><div class="province-detail-days">'+(timeline.length?timeline.slice(-7).map(day=>'<span><b>'+Number(day.event_count).toLocaleString('tr-TR')+'</b><small>'+esc(day.date)+'</small></span>').join(''):'<small>Seçili aralıkta kayıt yok.</small>')+'</div><small class="muted">'+esc(payload.notice||'')+'</small>';
+ }catch(error){
+  if(token!==provinceDetailRequestToken)return;
+  panel.innerHTML='<b>'+esc(province)+' · İl analizi</b><p>Detay servisine erişilemedi. Mevcut il listesi kullanılabilir.</p>';
+  console.warn('Province detail unavailable',error);
+ }
+}
 function renderProvinces(items){
  const stats=new Map(TURKEY_PROVINCES.map(name=>[normalizeProvince(name),{name,count:0,magnitudes:[],depths:[]}]));
  items.forEach(item=>{const raw=String(item.value?.province||'').split(',')[0].trim();const row=stats.get(normalizeProvince(raw));if(!row)return;row.count++;const magnitude=Number(item.value?.magnitude),depth=Number(item.value?.depth_km);if(Number.isFinite(magnitude))row.magnitudes.push(magnitude);if(item.value?.depth_km!=null&&Number.isFinite(depth))row.depths.push(depth)});
  const rows=[...stats.values()].sort((a,b)=>b.count-a.count||a.name.localeCompare(b.name,'tr'));
  const peak=Math.max(1,...rows.map(row=>row.count));
  $('provinces').innerHTML=rows.map(row=>{const active=row.count>0;const max=row.magnitudes.length?Math.max(...row.magnitudes).toFixed(1):'—';const avg=row.depths.length?(row.depths.reduce((sum,value)=>sum+value,0)/row.depths.length).toFixed(1)+' km':'—';return '<button type="button" class="province-row'+(active?'':' province-empty')+'" data-province="'+esc(row.name)+'" '+(active?'':'disabled')+' aria-label="'+esc(row.name)+': '+row.count+' kayıt, en yüksek büyüklük '+max+'"><span class="province-name">'+esc(row.name)+'</span><span class="province-bar"><i style="width:'+(row.count/peak*100)+'%"></i></span><b class="province-count">'+row.count+'</b><small class="province-meta">En yüksek '+max+' · Ort. derinlik '+avg+'</small></button>'}).join('');
- $('provinces').querySelectorAll('[data-province]').forEach(button=>button.addEventListener('click',()=>{$('province').value=button.dataset.province;render();$('province').focus()}));
+ $('provinces').querySelectorAll('[data-province]').forEach(button=>button.addEventListener('click',()=>{$('province').value=button.dataset.province;render();loadProvinceDetail(button.dataset.province);$('province').focus()}));
 }
 async function renderTimeline(items){
  const requestToken=++timelineRequestToken;
