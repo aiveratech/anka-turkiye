@@ -92,6 +92,16 @@ class PostGisRepositoryTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual([row["date"] for row in timeline], ["2026-12-17", "2026-12-18"])
         self.assertEqual([row["event_count"] for row in timeline], [1, 1])
         self.assertEqual(timeline[0]["max_magnitude"], 4.5)
+        density = await self.repository.earthquake_spatial_density(
+            source_id=self.source_id,
+            observed_from=datetime(2026, 12, 17, 0, 0, tzinfo=timezone.utc),
+            observed_to=datetime(2026, 12, 18, 23, 59, tzinfo=timezone.utc),
+            grid_size=0.1,
+        )
+        self.assertEqual(len(density), 1)
+        self.assertEqual(density[0]["event_count"], 2)
+        self.assertEqual(density[0]["max_magnitude"], 4.5)
+
 
 
 
