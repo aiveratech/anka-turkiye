@@ -334,7 +334,10 @@ async def afad_earthquake_archive_coverage(request: Request):
     if repository is not None:
         coverage = await repository.earthquake_archive_coverage()
     else:
-        rows = _memory_earthquake_rows()
+        rows = [
+            item for item in _memory_earthquake_rows()
+            if item.get("source_id") == AFAD_SOURCE["source_id"]
+        ]
         times = [_parse_observed_at(item["observed_at"]) for item in rows]
         provinces = {
             str((item.get("value") or {}).get("province", "")).strip()
