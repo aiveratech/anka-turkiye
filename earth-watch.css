@@ -26,3 +26,16 @@
 .province-mag-row>i{height:7px;border-radius:8px;background:rgba(120,150,160,.16);overflow:hidden}
 .province-mag-row>i>b{display:block;height:100%;border-radius:8px;background:linear-gradient(90deg,#19a9bb,#087f98)}
 .province-mag-row>strong{text-align:right;font-variant-numeric:tabular-nums}
+
+
+.province-comparison{margin:14px 0;padding:12px;border:1px solid rgba(25,169,187,.22);border-radius:12px;background:rgba(25,169,187,.045)}
+.province-comparison h3{font-size:14px;margin:4px 0}
+.province-compare-head,.province-compare-row{display:grid;grid-template-columns:minmax(62px,1fr) minmax(78px,1.2fr) 58px 74px;gap:6px;align-items:center}
+.province-compare-head{padding:6px 0;color:var(--muted,#667);font-size:9px;font-weight:700}
+.province-compare-row{padding:7px 0;border-top:1px solid rgba(120,150,160,.14);font-size:10px;font-variant-numeric:tabular-nums}
+.province-compare-row>span:nth-child(n+3){text-align:right}
+.province-compare-row>span:nth-child(2){display:flex;align-items:center;gap:5px}
+.province-compare-row>span:nth-child(2)>i{display:block;height:5px;min-width:2px;max-width:42px;border-radius:8px;background:linear-gradient(90deg,#19a9bb,#087f98)}
+.province-compare-row>span:nth-child(2)>strong{font-size:10px}
+.province-comparison>.note{font-size:10px;line-height:1.4;margin:9px 0 0;color:var(--muted,#667)}
+@media(max-width:480px){.province-compare-head,.province-compare-row{grid-template-columns:minmax(56px,1fr) minmax(66px,1fr) 48px 64px;gap:4px}.province-compare-row{font-size:9px}}
