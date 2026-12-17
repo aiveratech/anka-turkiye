@@ -10,7 +10,7 @@ from threading import RLock
 from uuid import uuid4
 
 import asyncpg
-from fastapi import FastAPI, HTTPException, Request
+from fastapi import FastAPI, HTTPException, Query, Request
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -38,6 +38,73 @@ def _store_memory_observation(observation: dict) -> dict:
     return observation
 
 
+def _parse_observed_at(value: str | datetime) -> datetime:
+    parsed = value if isinstance(value, datetime) else datetime.fromisoformat(value.replace("Z", "+00:00"))
+    if parsed.tzinfo is None or parsed.utcoffset() is None:
+        raise ValueError("timestamp must include a timezone")
+    return parsed.astimezone(timezone.utc)
+
+
+def _serialize_observation(item: dict) -> dict:
+    result = dict(item)
+    if isinstance(result.get("value"), str):
+        result["value"] = json.loads(result["value"])
+    if result.get("longitude") is not None:
+        result["geometry"] = {
+            "type": "Point",
+            "coordinates": [result.pop("longitude"), result.pop("latitude")],
+        }
+    elif "geometry" not in result:
+        result["geometry"] = None
+    for key in ("observed_at", "ingested_at", "latest_observed_at"):
+        value = result.get(key)
+        if isinstance(value, datetime):
+            result[key] = value.astimezone(timezone.utc).isoformat().replace("+00:00", "Z")
+    return result
+
+
+def _memory_earthquake_rows(
+    *,
+    observed_from: datetime | None = None,
+    observed_to: datetime | None = None,
+    province: str | None = None,
+    min_magnitude: float | None = None,
+    max_magnitude: float | None = None,
+) -> list[dict]:
+    with _lock:
+        rows = [dict(item) for item in _observations]
+    filtered = []
+    for item in rows:
+        if item.get("measurement_type") != "earthquake":
+            continue
+        observed = _parse_observed_at(item["observed_at"])
+        value = item.get("value") if isinstance(item.get("value"), dict) else {}
+        if observed_from and observed < observed_from:
+            continue
+        if observed_to and observed > observed_to:
+            continue
+        if province and str(value.get("province", "")).casefold() != province.casefold():
+            continue
+        try:
+            magnitude = float(value["magnitude"])
+        except (KeyError, TypeError, ValueError):
+            magnitude = None
+        if min_magnitude is not None and (magnitude is None or magnitude < min_magnitude):
+            continue
+        if max_magnitude is not None and (magnitude is None or magnitude > max_magnitude):
+            continue
+        filtered.append(item)
+    return filtered
+
+
+def _validate_date_range(observed_from: datetime | None, observed_to: datetime | None) -> None:
+    for value in (observed_from, observed_to):
+        if value is not None and (value.tzinfo is None or value.utcoffset() is None):
+            raise HTTPException(status_code=422, detail="date filters must include a timezone")
+    if observed_from and observed_to and observed_from > observed_to:
+        raise HTTPException(status_code=422, detail="from date must be before or equal to to date")
+
+
 @asynccontextmanager
 async def lifespan(application: FastAPI):
     database_url = os.getenv("DATABASE_URL")
@@ -56,7 +123,7 @@ async def lifespan(application: FastAPI):
 
 app = FastAPI(
     title="ANKA Türkiye API",
-    version="0.3.0",
+    version="0.4.0",
     description="Source-aware geospatial observation API prototype.",
     lifespan=lifespan,
 )
@@ -77,7 +144,7 @@ class ObservationInput(BaseModel):
     record_id: str | None = Field(default=None, max_length=256)
     observed_at: str
     measurement_type: str = Field(min_length=1, max_length=128)
-    value: float | int | str | bool
+    value: float | int | str | bool | dict
     unit: str | None = Field(default=None, max_length=64)
     longitude: float | None = None
     latitude: float | None = None
@@ -132,9 +199,7 @@ async def create_observation(payload: ObservationInput, request: Request):
     normalized_payload = payload.model_dump(exclude={"source"})
     try:
         observation = normalize_observation(
-            normalized_payload,
-            source,
-            ingested_at=datetime.now(timezone.utc),
+            normalized_payload, source, ingested_at=datetime.now(timezone.utc)
         )
     except (DataValidationError, ValueError) as error:
         raise HTTPException(status_code=422, detail=str(error)) from error
@@ -144,23 +209,9 @@ async def create_observation(payload: ObservationInput, request: Request):
     if repository is not None:
         await repository.register_source(payload.source.model_dump())
         result = await repository.insert_observation(result)
-        if isinstance(result.get("value"), str):
-            result["value"] = json.loads(result["value"])
-        if result.get("longitude") is not None:
-            result["geometry"] = {
-                "type": "Point",
-                "coordinates": [result.pop("longitude"), result.pop("latitude")],
-            }
-        else:
-            result["geometry"] = None
-        for key in ("observed_at", "ingested_at"):
-            value = result.get(key)
-            if isinstance(value, datetime):
-                result[key] = value.astimezone(timezone.utc).isoformat().replace("+00:00", "Z")
     else:
         _store_memory_observation(result)
-
-    return {"data": result, "request_id": request.state.request_id}
+    return {"data": _serialize_observation(result), "request_id": request.state.request_id}
 
 
 @app.get("/observations")
@@ -168,45 +219,94 @@ async def list_observations(
     request: Request,
     source_id: str | None = None,
     measurement_type: str | None = None,
-    limit: int = 100,
+    observed_from: datetime | None = Query(default=None, description="Inclusive ISO-8601 timestamp with timezone"),
+    observed_to: datetime | None = Query(default=None, description="Inclusive ISO-8601 timestamp with timezone"),
+    province: str | None = Query(default=None, min_length=1, max_length=100),
+    min_magnitude: float | None = Query(default=None, ge=0, le=10),
+    max_magnitude: float | None = Query(default=None, ge=0, le=10),
+    limit: int = Query(default=100, ge=1, le=500),
 ):
-    if not 1 <= limit <= 500:
-        raise HTTPException(status_code=422, detail="limit must be between 1 and 500")
+    _validate_date_range(observed_from, observed_to)
+    if min_magnitude is not None and max_magnitude is not None and min_magnitude > max_magnitude:
+        raise HTTPException(status_code=422, detail="min_magnitude must be <= max_magnitude")
     repository = getattr(request.app.state, "repository", None)
     if repository is not None:
         items = await repository.list_observations(
-            source_id=source_id, measurement_type=measurement_type, limit=limit
+            source_id=source_id, measurement_type=measurement_type,
+            observed_from=observed_from, observed_to=observed_to, province=province,
+            min_magnitude=min_magnitude, max_magnitude=max_magnitude, limit=limit,
         )
-        for item in items:
-            if isinstance(item.get("value"), str):
-                item["value"] = json.loads(item["value"])
-            if item.get("longitude") is not None:
-                item["geometry"] = {
-                    "type": "Point",
-                    "coordinates": [item.pop("longitude"), item.pop("latitude")],
-                }
-            else:
-                item["geometry"] = None
-            for key in ("observed_at", "ingested_at"):
-                value = item.get(key)
-                if isinstance(value, datetime):
-                    item[key] = value.astimezone(timezone.utc).isoformat().replace("+00:00", "Z")
     else:
         with _lock:
             items = list(_observations)
         if source_id:
-            items = [item for item in items if item["source_id"] == source_id]
+            items = [item for item in items if item.get("source_id") == source_id]
         if measurement_type:
-            items = [item for item in items if item["measurement_type"] == measurement_type]
-        items = items[-limit:]
-    return {"data": items, "count": len(items), "request_id": request.state.request_id}
+            items = [item for item in items if item.get("measurement_type") == measurement_type]
+        if observed_from or observed_to or province or min_magnitude is not None or max_magnitude is not None:
+            earthquake_items = _memory_earthquake_rows(
+                observed_from=observed_from, observed_to=observed_to, province=province,
+                min_magnitude=min_magnitude, max_magnitude=max_magnitude,
+            )
+            items = [item for item in items if item.get("measurement_type") != "earthquake"] + earthquake_items
+        items = sorted(items, key=lambda item: item.get("observed_at", ""), reverse=True)[:limit]
+    serialized = [_serialize_observation(item) for item in items]
+    return {"data": serialized, "count": len(serialized), "request_id": request.state.request_id}
+
+
+@app.get("/analytics/earthquakes/by-province")
+async def earthquake_province_analytics(
+    request: Request,
+    observed_from: datetime | None = Query(default=None, description="Inclusive ISO-8601 timestamp with timezone"),
+    observed_to: datetime | None = Query(default=None, description="Inclusive ISO-8601 timestamp with timezone"),
+):
+    _validate_date_range(observed_from, observed_to)
+    repository = getattr(request.app.state, "repository", None)
+    if repository is not None:
+        rows = await repository.earthquake_province_summary(
+            observed_from=observed_from, observed_to=observed_to
+        )
+    else:
+        grouped: dict[str, list[dict]] = {}
+        for item in _memory_earthquake_rows(observed_from=observed_from, observed_to=observed_to):
+            value = item.get("value") if isinstance(item.get("value"), dict) else {}
+            province = str(value.get("province", "")).strip()
+            if province:
+                grouped.setdefault(province, []).append(item)
+        rows = []
+        for province, events in grouped.items():
+            magnitudes, depths = [], []
+            for event in events:
+                value = event.get("value") or {}
+                try:
+                    magnitudes.append(float(value["magnitude"]))
+                except (KeyError, TypeError, ValueError):
+                    pass
+                try:
+                    depths.append(float(value["depth_km"]))
+                except (KeyError, TypeError, ValueError):
+                    pass
+            rows.append({
+                "province": province,
+                "event_count": len(events),
+                "max_magnitude": max(magnitudes) if magnitudes else None,
+                "avg_depth_km": sum(depths) / len(depths) if depths else None,
+                "latest_observed_at": max(_parse_observed_at(e["observed_at"]) for e in events),
+            })
+        rows.sort(key=lambda row: (-row["event_count"], row["province"]))
+    return {
+        "data": [_serialize_observation(row) for row in rows],
+        "count": len(rows),
+        "request_id": request.state.request_id,
+        "notice": "Analytics cover only observations currently stored in ANKA; completeness depends on source coverage and archive ingestion.",
+    }
 
 
 @app.post("/sources/afad/earthquakes/sync")
 async def sync_afad_earthquakes(
     request: Request,
-    limit: int = 100,
-    min_magnitude: float | None = None,
+    limit: int = Query(default=100, ge=1, le=1000),
+    min_magnitude: float | None = Query(default=None, ge=0, le=10),
 ):
     """Fetch latest AFAD events and ingest them with source attribution."""
     client = AfadEarthquakeClient()
@@ -215,48 +315,28 @@ async def sync_afad_earthquakes(
     except (AfadSourceError, ValueError) as error:
         raise HTTPException(status_code=502, detail=str(error)) from error
 
-    source = SourceMetadata(**AFAD_SOURCE)
     repository = getattr(request.app.state, "repository", None)
     ingested: list[dict] = []
+    if repository is not None:
+        await repository.register_source(AFAD_SOURCE)
+    source = SourceMetadata(**AFAD_SOURCE)
     for record in records:
         try:
             observation = normalize_observation(
                 record, source, ingested_at=datetime.now(timezone.utc)
             )
-        except (DataValidationError, ValueError) as error:
-            # Do not silently store malformed upstream records.
+        except (DataValidationError, ValueError):
             continue
         normalized = observation.to_dict()
         if repository is not None:
-            await repository.register_source(AFAD_SOURCE)
             stored = await repository.insert_observation(normalized)
-            stored_value = stored.get("value")
-            if isinstance(stored_value, str):
-                stored_value = json.loads(stored_value)
-            normalized = {
-                "observation_id": stored.get("observation_id"),
-                "source_id": stored["source_id"],
-                "source_record_id": stored.get("source_record_id"),
-                "observed_at": stored["observed_at"].isoformat() if isinstance(stored["observed_at"], datetime) else stored["observed_at"],
-                "ingested_at": stored["ingested_at"].isoformat() if isinstance(stored["ingested_at"], datetime) else stored["ingested_at"],
-                "measurement_type": stored["measurement_type"],
-                "value": stored_value,
-                "unit": stored.get("unit"),
-                "geometry": (
-                    {"type": "Point", "coordinates": [stored["longitude"], stored["latitude"]]}
-                    if stored.get("longitude") is not None else None
-                ),
-                "quality": stored["quality"],
-                "license_ref": stored["license_ref"],
-            }
+            normalized = _serialize_observation(stored)
         else:
             _store_memory_observation(normalized)
-        ingested.append(normalized)
+        ingested.append(_serialize_observation(normalized))
 
     return {
-        "data": ingested,
-        "count": len(ingested),
-        "source": AFAD_SOURCE["source_id"],
+        "data": ingested, "count": len(ingested), "source": AFAD_SOURCE["source_id"],
         "request_id": request.state.request_id,
         "notice": "AFAD is the originating source; observations are marked unverified pending ANKA validation.",
     }
