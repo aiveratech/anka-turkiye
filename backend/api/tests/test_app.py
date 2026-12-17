@@ -19,6 +19,17 @@ class ApiApplicationTests(unittest.TestCase):
             "attribution": "Test attribution",
         }
 
+    def create_event(self, record_id, date, province, magnitude, depth=8.0):
+        return self.client.post("/observations", json={
+            "source": self.source(),
+            "record_id": record_id,
+            "observed_at": date,
+            "measurement_type": "earthquake",
+            "value": {"magnitude": magnitude, "depth_km": depth, "province": province},
+            "longitude": 36.0,
+            "latitude": 39.0,
+        })
+
     def test_health_and_request_id(self):
         response = self.client.get("/health")
         self.assertEqual(response.status_code, 200)
@@ -27,58 +38,78 @@ class ApiApplicationTests(unittest.TestCase):
 
     def test_create_and_filter_observation(self):
         response = self.client.post("/observations", json={
-            "source": self.source(),
-            "record_id": "r-1",
+            "source": self.source(), "record_id": "r-1",
             "observed_at": "2026-12-17T10:00:00+03:00",
-            "measurement_type": "earthquake_magnitude",
-            "value": 4.2,
-            "quality": "unverified",
-            "longitude": 36.0,
-            "latitude": 39.0,
+            "measurement_type": "earthquake_magnitude", "value": 4.2,
+            "quality": "unverified", "longitude": 36.0, "latitude": 39.0,
         })
         self.assertEqual(response.status_code, 201)
         body = response.json()["data"]
         self.assertEqual(body["source_id"], "test-source")
         self.assertEqual(body["geometry"]["coordinates"], [36.0, 39.0])
         self.assertEqual(body["observed_at"], "2026-12-17T07:00:00Z")
-
         listing = self.client.get("/observations?source_id=test-source")
         self.assertEqual(listing.status_code, 200)
         self.assertEqual(listing.json()["count"], 1)
 
     def test_invalid_timestamp_is_rejected(self):
         response = self.client.post("/observations", json={
-            "source": self.source(),
-            "observed_at": "2026-12-17T10:00:00",
-            "measurement_type": "temperature",
-            "value": 12,
+            "source": self.source(), "observed_at": "2026-12-17T10:00:00",
+            "measurement_type": "temperature", "value": 12,
         })
         self.assertEqual(response.status_code, 422)
 
     def test_extra_fields_rejected(self):
         payload = {
-            "source": self.source(),
-            "observed_at": "2026-12-17T10:00:00Z",
-            "measurement_type": "temperature",
-            "value": 12,
-            "unexpected": True,
+            "source": self.source(), "observed_at": "2026-12-17T10:00:00Z",
+            "measurement_type": "temperature", "value": 12, "unexpected": True,
         }
         self.assertEqual(self.client.post("/observations", json=payload).status_code, 422)
 
     def test_limit_is_bounded(self):
         self.assertEqual(self.client.get("/observations?limit=900").status_code, 422)
 
+    def test_duplicate_memory_ingestion_is_idempotent(self):
+        self.create_event("same-id", "2026-12-17T10:00:00Z", "Sivas", 3.1)
+        self.create_event("same-id", "2026-12-17T10:00:00Z", "Sivas", 3.4)
+        self.assertEqual(len(_observations), 1)
+        self.assertEqual(_observations[0]["value"]["magnitude"], 3.4)
+
+    def test_server_side_date_province_and_magnitude_filters(self):
+        self.create_event("sivas-1", "2026-12-16T10:00:00Z", "Sivas", 3.2)
+        self.create_event("ankara-1", "2026-12-17T10:00:00Z", "Ankara", 4.1)
+        response = self.client.get(
+            "/observations?measurement_type=earthquake&observed_from=2026-12-17T00:00:00Z"
+            "&province=Ankara&min_magnitude=4"
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()["count"], 1)
+        self.assertEqual(response.json()["data"][0]["value"]["province"], "Ankara")
+
+    def test_invalid_date_range_is_rejected(self):
+        response = self.client.get(
+            "/observations?observed_from=2026-12-18T00:00:00Z&observed_to=2026-12-17T00:00:00Z"
+        )
+        self.assertEqual(response.status_code, 422)
+
+    def test_province_analytics(self):
+        self.create_event("sivas-1", "2026-12-16T10:00:00Z", "Sivas", 3.0, 6)
+        self.create_event("sivas-2", "2026-12-17T10:00:00Z", "Sivas", 4.0, 10)
+        self.create_event("ankara-1", "2026-12-17T11:00:00Z", "Ankara", 2.5, 12)
+        response = self.client.get("/analytics/earthquakes/by-province")
+        self.assertEqual(response.status_code, 200)
+        rows = {row["province"]: row for row in response.json()["data"]}
+        self.assertEqual(rows["Sivas"]["event_count"], 2)
+        self.assertEqual(rows["Sivas"]["max_magnitude"], 4.0)
+        self.assertEqual(rows["Sivas"]["avg_depth_km"], 8.0)
+
     @patch("anka_api.app.AfadEarthquakeClient.fetch_latest", new_callable=AsyncMock)
     def test_afad_sync_ingests_source_attributed_events(self, fetch_latest):
         fetch_latest.return_value = [{
-            "record_id": "afad-test-1",
-            "observed_at": "2026-12-17T19:00:00Z",
+            "record_id": "afad-test-1", "observed_at": "2026-12-17T19:00:00Z",
             "measurement_type": "earthquake",
             "value": {"magnitude": 2.8, "depth_km": 7.4, "province": "Sivas"},
-            "unit": None,
-            "longitude": 37.02,
-            "latitude": 39.75,
-            "quality": "unverified",
+            "unit": None, "longitude": 37.02, "latitude": 39.75, "quality": "unverified",
         }]
         response = self.client.post("/sources/afad/earthquakes/sync?limit=10")
         self.assertEqual(response.status_code, 200)
