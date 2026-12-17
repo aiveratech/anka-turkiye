@@ -344,6 +344,70 @@ async def earthquake_province_analytics(
 
 
 
+@app.get("/analytics/earthquakes/province/{province}")
+async def earthquake_province_detail(
+    province: str,
+    request: Request,
+    observed_from: datetime | None = Query(default=None, description="Inclusive ISO-8601 timestamp with timezone"),
+    observed_to: datetime | None = Query(default=None, description="Inclusive ISO-8601 timestamp with timezone"),
+):
+    province = province.strip()
+    if not province or len(province) > 100:
+        raise HTTPException(status_code=422, detail="province must contain 1 to 100 characters")
+    _validate_date_range(observed_from, observed_to)
+    repository = getattr(request.app.state, "repository", None)
+    if repository is not None:
+        result = await repository.earthquake_province_detail(
+            province, observed_from=observed_from, observed_to=observed_to
+        )
+        summary = result["summary"]
+        timeline = result["timeline"]
+    else:
+        events = _memory_earthquake_rows(
+            observed_from=observed_from, observed_to=observed_to, province=province
+        )
+        magnitudes, depths = [], []
+        grouped: dict[str, list[dict]] = {}
+        for event in events:
+            value = event.get("value") if isinstance(event.get("value"), dict) else {}
+            try:
+                magnitudes.append(float(value["magnitude"]))
+            except (KeyError, TypeError, ValueError):
+                pass
+            try:
+                depths.append(float(value["depth_km"]))
+            except (KeyError, TypeError, ValueError):
+                pass
+            day = _parse_observed_at(event["observed_at"]).date().isoformat()
+            grouped.setdefault(day, []).append(event)
+        summary = {
+            "event_count": len(events),
+            "max_magnitude": max(magnitudes) if magnitudes else None,
+            "avg_depth_km": sum(depths) / len(depths) if depths else None,
+            "latest_observed_at": max((_parse_observed_at(e["observed_at"]) for e in events), default=None),
+        }
+        timeline = []
+        for day, day_events in sorted(grouped.items()):
+            day_magnitudes = []
+            for event in day_events:
+                value = event.get("value") if isinstance(event.get("value"), dict) else {}
+                try:
+                    day_magnitudes.append(float(value["magnitude"]))
+                except (KeyError, TypeError, ValueError):
+                    pass
+            timeline.append({"date": day, "event_count": len(day_events),
+                             "max_magnitude": max(day_magnitudes) if day_magnitudes else None})
+    return {
+        "data": {
+            "province": province,
+            "summary": _serialize_observation(summary),
+            "timeline": [_serialize_observation(row) for row in timeline],
+        },
+        "request_id": request.state.request_id,
+        "notice": "Analiz yalnızca ANKA'da saklanan ve il bilgisi eşleşen deprem gözlemlerini kapsar; tam tarihsel arşiv veya risk tahmini değildir.",
+    }
+
+
 @app.get("/analytics/earthquakes/density")
 async def earthquake_spatial_density(
     request: Request,
