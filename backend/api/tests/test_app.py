@@ -243,6 +243,31 @@ class ApiApplicationTests(unittest.TestCase):
         self.assertEqual(rows["Sivas"]["max_magnitude"], 4.0)
         self.assertEqual(rows["Sivas"]["avg_depth_km"], 8.0)
 
+    def test_province_comparison_timeline_groups_selected_provinces_by_utc_day(self):
+        self.create_event("sivas-day-1", "2026-12-16T10:00:00Z", "Sivas", 3.0, 6)
+        self.create_event("sivas-day-2", "2026-12-16T13:00:00Z", "Sivas", 4.0, 10)
+        self.create_event("ankara-day-1", "2026-12-17T01:00:00Z", "Ankara", 2.5, 12)
+        self.create_event("izmir-excluded", "2026-12-17T02:00:00Z", "İzmir", 3.1, 8)
+        response = self.client.get(
+            "/analytics/earthquakes/province-comparison/timeline?provinces=Sivas,Ankara"
+        )
+        self.assertEqual(response.status_code, 200)
+        rows = response.json()["data"]
+        self.assertEqual(
+            rows,
+            [
+                {"province": "Sivas", "date": "2026-12-16", "event_count": 2},
+                {"province": "Ankara", "date": "2026-12-17", "event_count": 1},
+            ],
+        )
+        self.assertIn("risk tahmini değildir", response.json()["notice"])
+
+    def test_province_comparison_timeline_rejects_more_than_five_provinces(self):
+        response = self.client.get(
+            "/analytics/earthquakes/province-comparison/timeline?provinces=A,B,C,D,E,F"
+        )
+        self.assertEqual(response.status_code, 422)
+
     def test_province_detail_returns_summary_and_daily_timeline(self):
         self.create_event("sivas-detail-1", "2026-12-16T10:00:00Z", "Sivas", 3.0, 6)
         self.create_event("sivas-detail-2", "2026-12-16T13:00:00Z", "Sivas", 4.2, 10)
