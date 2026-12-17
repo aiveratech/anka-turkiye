@@ -122,6 +122,23 @@ class ObservationRepository:
             )
         return [dict(row) for row in rows]
 
+    async def earthquake_archive_coverage(self, source_id: str = "afad-earthquake") -> dict[str, Any]:
+        """Return the observed coverage of earthquake records currently stored."""
+        async with self._pool.acquire() as connection:
+            row = await connection.fetchrow(
+                """
+                SELECT count(*)::bigint AS record_count,
+                    min(observed_at) AS oldest_observed_at,
+                    max(observed_at) AS newest_observed_at,
+                    count(DISTINCT value ->> 'province')::bigint AS province_count
+                FROM observations
+                WHERE source_id = $1 AND measurement_type = 'earthquake'
+                """,
+                source_id,
+            )
+        return dict(row)
+
+
     async def earthquake_province_summary(
         self,
         *,
