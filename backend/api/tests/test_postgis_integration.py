@@ -98,8 +98,8 @@ class PostGisRepositoryTests(unittest.IsolatedAsyncioTestCase):
             observed_to=datetime(2026, 12, 18, 23, 59, tzinfo=timezone.utc),
             grid_size=10000,
             location_query="Sivas",
-            min_magnitude=4.0,
-            max_depth_km=9.0,
+            min_magnitude=3.0,
+            min_depth_km=9.0,
         )
         self.assertEqual(len(density), 1)
         self.assertEqual(density[0]["event_count"], 1)
