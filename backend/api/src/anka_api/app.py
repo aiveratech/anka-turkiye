@@ -354,6 +354,7 @@ async def earthquake_province_comparison_timeline(
     max_magnitude: float | None = Query(default=None, ge=0, le=10),
     min_depth_km: float | None = Query(default=None, ge=0, le=1000),
     max_depth_km: float | None = Query(default=None, ge=0, le=1000),
+    location_query: str | None = Query(default=None, min_length=1, max_length=120),
 ):
     _validate_date_range(observed_from, observed_to)
     if min_magnitude is not None and max_magnitude is not None and min_magnitude > max_magnitude:
@@ -369,6 +370,7 @@ async def earthquake_province_comparison_timeline(
             province_names, observed_from=observed_from, observed_to=observed_to,
             min_magnitude=min_magnitude, max_magnitude=max_magnitude,
             min_depth_km=min_depth_km, max_depth_km=max_depth_km,
+            location_query=location_query,
         )
     else:
         selected = {name.casefold() for name in province_names}
@@ -377,6 +379,7 @@ async def earthquake_province_comparison_timeline(
             observed_from=observed_from, observed_to=observed_to,
             min_magnitude=min_magnitude, max_magnitude=max_magnitude,
             min_depth_km=min_depth_km, max_depth_km=max_depth_km,
+            location_query=location_query,
         ):
             value = item.get("value") if isinstance(item.get("value"), dict) else {}
             province = str(value.get("province", "")).strip()
