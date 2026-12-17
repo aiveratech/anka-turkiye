@@ -5,3 +5,6 @@
 .layer-status{font-size:8px;color:#7b8fa3;white-space:nowrap;padding-left:4px}.filters{align-items:center;flex-wrap:wrap}
 
 .quake-list{max-height:250px;overflow:auto}.quake-item{display:flex;align-items:center;gap:10px;padding:9px 2px;border-bottom:1px solid #edf1f5}.quake-item:last-child{border-bottom:0}.quake-mag{min-width:37px;height:37px;border-radius:9px;background:#e9f8fa;color:#087f98;display:grid;place-items:center;font-size:13px;font-weight:800}.quake-info{min-width:0}.quake-info b{display:block;font-size:10px;color:#304b63;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.quake-info small{display:block;font-size:8px;color:#91a0b0;margin-top:4px}
+
+/* Earth Watch navigation links */
+.nav .navlink{display:block;text-decoration:none;color:#a9bfd5;padding:10px;border-radius:8px;font-size:12px}.nav .navlink:hover{background:#00b8d928;color:#fff;box-shadow:inset 2px 0 #00c2df}.tiles .tilelink{display:block;min-width:0;text-decoration:none;text-align:left;background:white;border:1px solid #e4ebf2;border-radius:10px;padding:12px;color:#0b9db8;font-size:18px}.tiles .tilelink b{display:block;font-size:9px;color:#29445e;margin-top:8px}.tiles .tilelink small{display:block;font-size:8px;color:#95a3b2;margin-top:4px;line-height:1.4}.tiles .tilelink:hover{border-color:#8edce7;transform:translateY(-1px)}
