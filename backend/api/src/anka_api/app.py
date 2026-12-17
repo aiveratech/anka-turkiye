@@ -327,6 +327,51 @@ async def earthquake_province_analytics(
 
 
 
+@app.get("/analytics/earthquakes/timeline")
+async def earthquake_timeline(
+    request: Request,
+    observed_from: datetime | None = Query(default=None, description="Inclusive ISO-8601 timestamp with timezone"),
+    observed_to: datetime | None = Query(default=None, description="Inclusive ISO-8601 timestamp with timezone"),
+):
+    """Return daily earthquake counts and magnitude/depth summaries for stored observations."""
+    _validate_date_range(observed_from, observed_to)
+    repository = getattr(request.app.state, "repository", None)
+    if repository is not None:
+        rows = await repository.earthquake_daily_timeline(
+            observed_from=observed_from, observed_to=observed_to
+        )
+    else:
+        grouped: dict[str, list[dict]] = {}
+        for item in _memory_earthquake_rows(observed_from=observed_from, observed_to=observed_to):
+            day = _parse_observed_at(item["observed_at"]).date().isoformat()
+            grouped.setdefault(day, []).append(item)
+        rows = []
+        for day, events in sorted(grouped.items()):
+            magnitudes, depths = [], []
+            for event in events:
+                value = event.get("value") if isinstance(event.get("value"), dict) else {}
+                try:
+                    magnitudes.append(float(value["magnitude"]))
+                except (KeyError, TypeError, ValueError):
+                    pass
+                try:
+                    depths.append(float(value["depth_km"]))
+                except (KeyError, TypeError, ValueError):
+                    pass
+            rows.append({
+                "date": day,
+                "event_count": len(events),
+                "max_magnitude": max(magnitudes) if magnitudes else None,
+                "avg_depth_km": sum(depths) / len(depths) if depths else None,
+            })
+    return {
+        "data": rows,
+        "count": len(rows),
+        "request_id": request.state.request_id,
+        "notice": "Günlük seri yalnızca ANKA'da saklanan deprem gözlemlerini kapsar; kaynak arşivinin eksiksizliğini göstermez.",
+    }
+
+
 @app.get("/sources/afad/earthquakes/coverage")
 async def afad_earthquake_archive_coverage(request: Request):
     """Describe stored AFAD archive coverage; this is not a completeness guarantee."""
