@@ -39,3 +39,13 @@
 .province-compare-row>span:nth-child(2)>strong{font-size:10px}
 .province-comparison>.note{font-size:10px;line-height:1.4;margin:9px 0 0;color:var(--muted,#667)}
 @media(max-width:480px){.province-compare-head,.province-compare-row{grid-template-columns:minmax(56px,1fr) minmax(66px,1fr) 48px 64px;gap:4px}.province-compare-row{font-size:9px}}
+
+
+.province-trend{margin-top:14px;padding-top:11px;border-top:1px solid rgba(120,150,160,.18)}
+.province-trend> b{display:block;font-size:11px;margin-bottom:9px}
+.province-trend-row{display:grid;grid-template-columns:72px minmax(0,1fr);gap:8px;align-items:center;margin:8px 0}
+.province-trend-row>b{font-size:10px}
+.province-trend-row>div{display:flex;align-items:flex-end;gap:4px;min-height:58px;overflow-x:auto;padding:2px 2px 16px}
+.province-trend-row>div>span{display:flex;flex-direction:column;justify-content:flex-end;align-items:center;min-width:15px;height:52px;position:relative}
+.province-trend-row>div>span>i{display:block;width:9px;min-height:3px;border-radius:3px 3px 0 0;background:linear-gradient(180deg,#21c2d0,#1185ad)}
+.province-trend-row>div>span>small{position:absolute;top:55px;font-size:7px;color:var(--muted,#667);white-space:nowrap}
