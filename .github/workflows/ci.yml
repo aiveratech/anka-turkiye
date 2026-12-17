@@ -24,7 +24,7 @@ jobs:
           python -m pip install -e engines/data-engine
           python -m pip install -e data-sources/afad
           python -m pip install -e "backend/api[test]"
-      - name: Test data engine
+      - name: Test Earth Watch CSV export\n        run: node --test tests/earth-watch-export.test.cjs\n      - name: Test data engine
         run: python -m unittest discover -s engines/data-engine/tests -v
       - name: Test AFAD adapter
         run: python -m unittest discover -s data-sources/afad/tests -v
