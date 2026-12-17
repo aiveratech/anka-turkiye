@@ -252,6 +252,34 @@ class ObservationRepository:
         }
 
 
+    async def earthquake_province_daily_comparison(
+        self,
+        provinces: list[str],
+        *,
+        observed_from: datetime | None = None,
+        observed_to: datetime | None = None,
+    ) -> list[dict[str, Any]]:
+        """Return UTC daily earthquake counts for a bounded set of provinces."""
+        async with self._pool.acquire() as connection:
+            rows = await connection.fetch(
+                """
+                SELECT
+                    value ->> 'province' AS province,
+                    (observed_at AT TIME ZONE 'UTC')::date::text AS date,
+                    count(*)::bigint AS event_count
+                FROM observations
+                WHERE measurement_type = 'earthquake'
+                  AND lower(trim(value ->> 'province')) = ANY($1::text[])
+                  AND ($2::timestamptz IS NULL OR observed_at >= $2)
+                  AND ($3::timestamptz IS NULL OR observed_at <= $3)
+                GROUP BY value ->> 'province', (observed_at AT TIME ZONE 'UTC')::date
+                ORDER BY (observed_at AT TIME ZONE 'UTC')::date ASC, province ASC
+                """,
+                [name.strip().lower() for name in provinces], observed_from, observed_to,
+            )
+        return [dict(row) for row in rows]
+
+
     async def earthquake_daily_timeline(
         self,
         *,
