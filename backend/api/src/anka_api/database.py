@@ -48,6 +48,17 @@ class ObservationRepository:
                          ELSE ST_SetSRID(ST_MakePoint($8, $9), 4326)::geography END,
                     $10, $11
                 )
+                ON CONFLICT (source_id, source_record_id)
+                    WHERE source_record_id IS NOT NULL
+                DO UPDATE SET
+                    observed_at = EXCLUDED.observed_at,
+                    ingested_at = EXCLUDED.ingested_at,
+                    measurement_type = EXCLUDED.measurement_type,
+                    value = EXCLUDED.value,
+                    unit = EXCLUDED.unit,
+                    location = EXCLUDED.location,
+                    quality = EXCLUDED.quality,
+                    license_ref = EXCLUDED.license_ref
                 RETURNING observation_id, source_id, source_record_id,
                     observed_at, ingested_at, measurement_type, value, unit,
                     ST_X(location::geometry) AS longitude,
