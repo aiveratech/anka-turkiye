@@ -21,7 +21,44 @@ function renderProvinceComparison(items){
  const peak=Math.max(1,...rows.map(row=>row.count));
  $('provinceComparison').innerHTML=rows.length?'<div class="province-compare-head"><span>İL</span><span>KAYIT</span><span>EN YÜKSEK</span><span>ORT. DERİNLİK</span></div>'+rows.map(row=>'<div class="province-compare-row"><b>'+esc(row.name)+'</b><span><i style="width:'+(row.count/peak*100)+'%"></i><strong>'+row.count.toLocaleString('tr-TR')+'</strong></span><span>'+(row.magnitudes.length?Math.max(...row.magnitudes).toFixed(1):'—')+'</span><span>'+(row.depths.length?(row.depths.reduce((sum,n)=>sum+n,0)/row.depths.length).toFixed(1)+' km':'—')+'</span></div>').join(''):'<small>Seçili filtrelerde karşılaştırılacak il kaydı yok.</small>';
 }
-function render(){const items=filtered();currentItems=items;renderProvinceChoropleth(items);$('total').textContent=items.length;$('mapCount').textContent=items.length+' gözlem';const mags=items.map(x=>Number(x.value.magnitude));$('largest').textContent=mags.length?Math.max(...mags).toFixed(1):'—';const depths=items.map(x=>Number(x.value.depth_km)).filter(Number.isFinite);$('depth').textContent=depths.length?(depths.reduce((a,b)=>a+b,0)/depths.length).toFixed(1)+' km':'—';$('latest').textContent=items.length?fmt(items[0].observed_at):'—';renderDistribution(items);renderProvinces(items);renderProvinceComparison(items);renderTimeline(items);renderEvents(items);renderMap(items);renderDensity()}
+let provinceTrendRequestToken=0;
+async function renderProvinceTrend(items){
+ const token=++provinceTrendRequestToken;
+ const grouped=new Map();
+ items.forEach(item=>{
+  const name=String(item.value?.province||'').split(',')[0].trim();
+  if(!name)return;
+  const key=normalizeProvince(name);
+  if(!grouped.has(key))grouped.set(key,{name,count:0});
+  grouped.get(key).count++;
+ });
+ const selected=[...grouped.values()].sort((a,b)=>b.count-a.count||a.name.localeCompare(b.name,'tr')).slice(0,5);
+ const panel=$('provinceTrend');
+ if(!selected.length){panel.innerHTML='<small>Günlük karşılaştırma için kayıt bulunamadı.</small>';return}
+ panel.innerHTML='<small>Günlük il serileri yükleniyor…</small>';
+ const params=new URLSearchParams({provinces:selected.map(row=>row.name).join(',')});
+ const period=$('period').value;
+ if(period!=='all')params.set('observed_from',new Date(Date.now()-Number(period)*3600000).toISOString());
+ try{
+  const response=await fetch(API+'/analytics/earthquakes/province-comparison/timeline?'+params.toString(),{headers:{Accept:'application/json'}});
+  if(!response.ok)throw Error('province comparison timeline HTTP '+response.status);
+  const payload=await response.json();
+  if(token!==provinceTrendRequestToken)return;
+  const series=new Map(selected.map(row=>[normalizeProvince(row.name),[]]));
+  (payload.data||[]).forEach(row=>{const key=normalizeProvince(row.province);if(series.has(key))series.get(key).push(row)});
+  const max=Math.max(1,...[...series.values()].flat().map(row=>Number(row.event_count)||0));
+  panel.innerHTML=selected.map(province=>{
+   const rows=series.get(normalizeProvince(province.name))||[];
+   const bars=rows.length?rows.map(row=>'<span title="'+esc(row.date)+': '+Number(row.event_count)+' kayıt"><i style="height:'+Math.max(4,Number(row.event_count)/max*100)+'%"></i><small>'+esc(row.date.slice(5))+'</small></span>').join(''):'<small>Seçili dönemde günlük kayıt yok.</small>';
+   return '<section class="province-trend-row"><b>'+esc(province.name)+'</b><div>'+bars+'</div></section>';
+  }).join('')+'<small class="muted">'+esc(payload.notice||'')+'</small>';
+ }catch(error){
+  if(token!==provinceTrendRequestToken)return;
+  panel.innerHTML='<small>Günlük il karşılaştırması şu anda alınamadı.</small>';
+  console.warn('Province comparison timeline unavailable',error);
+ }
+}
+function render(){const items=filtered();currentItems=items;renderProvinceChoropleth(items);$('total').textContent=items.length;$('mapCount').textContent=items.length+' gözlem';const mags=items.map(x=>Number(x.value.magnitude));$('largest').textContent=mags.length?Math.max(...mags).toFixed(1):'—';const depths=items.map(x=>Number(x.value.depth_km)).filter(Number.isFinite);$('depth').textContent=depths.length?(depths.reduce((a,b)=>a+b,0)/depths.length).toFixed(1)+' km':'—';$('latest').textContent=items.length?fmt(items[0].observed_at):'—';renderDistribution(items);renderProvinces(items);renderProvinceComparison(items);renderProvinceTrend(items);renderTimeline(items);renderEvents(items);renderMap(items);renderDensity()}
 const PROVINCE_GEOJSON_URL='https://raw.githubusercontent.com/theaiagent/turkiye_iller_geojson/31d266493c7093f1be484b181bb91ec4bf0a232b/turkiye_iller.geojson';
 async function renderProvinceChoropleth(items){
  if(!viewer)return;
