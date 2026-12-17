@@ -18,3 +18,11 @@
 .province-detail-stats strong{font-size:16px}.province-detail-stats small,.province-detail-days small{font-size:10px;color:var(--muted,#667)}
 .province-detail-days{display:flex;gap:5px;overflow-x:auto;margin:8px 0}
 .province-detail-days span{min-width:54px;text-align:center}
+
+
+.province-mag-distribution{margin:12px 0}
+.province-mag-distribution> b{display:block;margin-bottom:8px}
+.province-mag-row{display:grid;grid-template-columns:48px minmax(50px,1fr) 28px;align-items:center;gap:8px;margin:6px 0;font-size:11px}
+.province-mag-row>i{height:7px;border-radius:8px;background:rgba(120,150,160,.16);overflow:hidden}
+.province-mag-row>i>b{display:block;height:100%;border-radius:8px;background:linear-gradient(90deg,#19a9bb,#087f98)}
+.province-mag-row>strong{text-align:right;font-variant-numeric:tabular-nums}
