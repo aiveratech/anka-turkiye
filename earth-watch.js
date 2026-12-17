@@ -8,7 +8,33 @@ function filtered(){const now=Date.now(),period=$('period').value,min=Number($('
 function render(){const items=filtered();currentItems=items;$('total').textContent=items.length;$('mapCount').textContent=items.length+' gözlem';const mags=items.map(x=>Number(x.value.magnitude));$('largest').textContent=mags.length?Math.max(...mags).toFixed(1):'—';const depths=items.map(x=>Number(x.value.depth_km)).filter(Number.isFinite);$('depth').textContent=depths.length?(depths.reduce((a,b)=>a+b,0)/depths.length).toFixed(1)+' km':'—';$('latest').textContent=items.length?fmt(items[0].observed_at):'—';renderDistribution(items);renderProvinces(items);renderTimeline(items);renderEvents(items);renderMap(items)}
 function provinceName(x){const v=x.value||{};return String(v.province||v.district||v.location||'Bilinmeyen').split(',')[0].trim()||'Bilinmeyen'}
 function renderProvinces(items){const counts={};items.forEach(x=>{const name=provinceName(x);counts[name]=(counts[name]||0)+1});const rows=Object.entries(counts).sort((a,b)=>b[1]-a[1]).slice(0,8),peak=Math.max(1,...rows.map(x=>x[1]));$('provinces').innerHTML=rows.length?rows.map(([name,count])=>'<div class="barrow"><span>'+esc(name)+'</span><div class="bar"><i style="width:'+(count/peak*100)+'%"></i></div><b>'+count+'</b></div>').join(''):'<p class="muted">Konum bilgisi bulunamadı.</p>'}
-function renderTimeline(items){const period=$('period').value,hours=period==='24'?24:period==='720'?720:168,step=hours===24?1:24,buckets=[];for(let i=Math.ceil(hours/step)-1;i>=0;i--){const start=Date.now()-(i+1)*step*3600000,end=Date.now()-i*step*3600000;buckets.push({start,end,count:0,label:step===1?new Date(end).toLocaleTimeString('tr-TR',{hour:'2-digit',minute:'2-digit'}):new Date(end).toLocaleDateString('tr-TR',{day:'2-digit',month:'2-digit'})})}items.forEach(x=>{const t=dateOf(x.observed_at).getTime(),b=buckets.find(y=>t>=y.start&&t<y.end);if(b)b.count++});const peak=Math.max(1,...buckets.map(x=>x.count));$('timeline').innerHTML=buckets.map(b=>'<div class="timecol" title="'+esc(b.label)+': '+b.count+' kayıt"><i style="height:'+Math.max(3,b.count/peak*100)+'%"></i><small>'+esc(b.label)+'</small></div>').join('')}
+async function renderTimeline(items){
+ const period=$('period').value;
+ if(period==='24'){
+  const buckets=[];
+  for(let i=23;i>=0;i--){const start=Date.now()-(i+1)*3600000,end=Date.now()-i*3600000;buckets.push({start,end,count:0,label:new Date(end).toLocaleTimeString('tr-TR',{hour:'2-digit',minute:'2-digit'})})}
+  items.forEach(x=>{const t=dateOf(x.observed_at).getTime(),b=buckets.find(y=>t>=y.start&&t<y.end);if(b)b.count++});
+  drawTimeline(buckets);return;
+ }
+ const params=new URLSearchParams({source_id:'afad-earthquake'});
+ if(period!=='all')params.set('observed_from',new Date(Date.now()-Number(period)*3600000).toISOString());
+ try{
+  const response=await fetch(API+'/analytics/earthquakes/timeline?'+params.toString(),{headers:{Accept:'application/json'}});
+  if(!response.ok)throw Error('timeline HTTP '+response.status);
+  const payload=await response.json();
+  const buckets=(payload.data||[]).map(row=>({count:Number(row.event_count)||0,label:new Date(row.date+'T00:00:00Z').toLocaleDateString('tr-TR',{day:'2-digit',month:'2-digit'})}));
+  $('timeline').setAttribute('aria-label','ANKA kayıtlı AFAD depremlerinin günlük sayısı');
+  drawTimeline(buckets);
+ }catch(error){
+  console.warn('Server timeline unavailable; using fetched observations',error);
+  const grouped={};items.forEach(x=>{const day=dateOf(x.observed_at).toISOString().slice(0,10);grouped[day]=(grouped[day]||0)+1});
+  drawTimeline(Object.entries(grouped).sort((a,b)=>a[0].localeCompare(b[0])).map(([date,count])=>({label:date,count})));
+ }
+}
+function drawTimeline(buckets){
+ const peak=Math.max(1,...buckets.map(x=>x.count));
+ $('timeline').innerHTML=buckets.length?buckets.map(b=>'<div class="timecol" title="'+esc(b.label)+': '+b.count+' kayıt"><i style="height:'+Math.max(3,b.count/peak*100)+'%"></i><small>'+esc(b.label)+'</small></div>').join(''):'<p class="muted">Zaman çizelgesi için kayıt bulunamadı.</p>';
+}
 function showDetail(item){if(!item)return;const v=item.value||{},coords=item.geometry?.coordinates;$('detail').innerHTML='<div class="detailmag">'+esc(v.magnitude)+' <small>ML / büyüklük</small></div><dl><dt>Konum</dt><dd>'+esc(v.location||'—')+'</dd><dt>İl</dt><dd>'+esc(v.province||'—')+'</dd><dt>İlçe</dt><dd>'+esc(v.district||'—')+'</dd><dt>Tarih</dt><dd>'+esc(fmt(item.observed_at))+'</dd><dt>Derinlik</dt><dd>'+esc(v.depth_km??'—')+' km</dd><dt>Koordinat</dt><dd>'+(coords?esc(coords[1].toFixed(4)+', '+coords[0].toFixed(4)):'—')+'</dd><dt>Kaynak</dt><dd>AFAD · '+esc(item.source_id||'afad-earthquake')+'</dd><dt>Veri niteliği</dt><dd>'+esc(item.quality||'unverified')+'</dd><dt>Kayıt kimliği</dt><dd>'+esc(item.source_record_id||'—')+'</dd></dl>'}
 function renderEvents(items){$('events').innerHTML=items.length?items.slice(0,40).map((x,i)=>{const v=x.value||{};return '<button type="button" class="event eventbutton" data-event-index="'+i+'"><div class="mag">'+esc(v.magnitude)+'</div><div><b>'+esc(v.location||v.province||v.district||'Konum bilgisi yok')+'</b><small>'+esc(fmt(x.observed_at))+' · Derinlik '+esc(v.depth_km??'—')+' km</small></div></button>'}).join(''):'<p class="muted">Bu filtrelerle eşleşen kayıt bulunamadı.</p>';$('events').querySelectorAll('[data-event-index]').forEach(btn=>btn.addEventListener('click',()=>showDetail(items[Number(btn.dataset.eventIndex)])))}
 function renderMap(items){if(!viewer)return;const token=++mapRenderToken;const fc={type:'FeatureCollection',features:items.filter(x=>x.geometry?.type==='Point'&&Array.isArray(x.geometry.coordinates)).map(x=>({type:'Feature',geometry:x.geometry,properties:{magnitude:x.value.magnitude,recordId:x.source_record_id||'',observedAt:x.observed_at,location:x.value.location||x.value.province||'',depth:x.value.depth_km??''}}))};if(layer){viewer.dataSources.remove(layer,true);layer=null}if(!fc.features.length){viewer.scene.requestRender();return}Cesium.GeoJsonDataSource.load(fc,{clampToGround:true}).then(ds=>{if(token!==mapRenderToken){return}ds.name='AFAD deprem gözlemleri';layer=ds;viewer.dataSources.add(ds);ds.entities.values.forEach(e=>{const m=Number(e.properties.magnitude.getValue());const color=m>=5?Cesium.Color.fromCssColorString('#ff5964'):m>=4?Cesium.Color.fromCssColorString('#ffb347'):Cesium.Color.fromCssColorString('#28c6d8');e.point=new Cesium.PointGraphics({pixelSize:Math.max(7,Math.min(22,6+m*2)),color,outlineColor:Cesium.Color.WHITE,outlineWidth:1});});viewer.scene.requestRender()}).catch(e=>{if(token===mapRenderToken)console.error('Earth Watch map layer',e)})}
