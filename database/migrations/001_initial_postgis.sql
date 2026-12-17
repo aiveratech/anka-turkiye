@@ -31,6 +31,10 @@ CREATE TABLE IF NOT EXISTS observations (
     )
 );
 
+CREATE UNIQUE INDEX IF NOT EXISTS observations_source_record_uidx
+    ON observations (source_id, source_record_id)
+    WHERE source_record_id IS NOT NULL;
+
 CREATE INDEX IF NOT EXISTS observations_observed_at_idx
     ON observations (observed_at DESC);
 CREATE INDEX IF NOT EXISTS observations_source_time_idx
