@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from datetime import datetime, timezone
+import json
 from math import isfinite
 from typing import Any, Mapping
 
@@ -52,8 +53,12 @@ def normalize_observation(
     value = payload["value"]
     if isinstance(value, float) and not isfinite(value):
         raise DataValidationError("numeric value must be finite")
-    if not isinstance(value, (int, float, str, bool)):
-        raise DataValidationError("value must be a number, string or boolean")
+    if not isinstance(value, (int, float, str, bool, dict)):
+        raise DataValidationError("value must be a JSON scalar or object")
+    try:
+        json.dumps(value, allow_nan=False)
+    except (TypeError, ValueError) as error:
+        raise DataValidationError("value must contain only finite JSON-compatible data") from error
 
     longitude = payload.get("longitude")
     latitude = payload.get("latitude")
