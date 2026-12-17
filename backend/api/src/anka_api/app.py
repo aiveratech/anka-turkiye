@@ -309,12 +309,7 @@ async def earthquake_province_analytics(
         )
     else:
         grouped: dict[str, list[dict]] = {}
-        for item in _memory_earthquake_rows(
-            observed_from=observed_from, observed_to=observed_to,
-            min_magnitude=min_magnitude, max_magnitude=max_magnitude,
-            location_query=location_query, min_depth_km=min_depth_km,
-            max_depth_km=max_depth_km,
-        ):
+        for item in _memory_earthquake_rows(observed_from=observed_from, observed_to=observed_to):
             value = item.get("value") if isinstance(item.get("value"), dict) else {}
             province = str(value.get("province", "")).strip()
             if province:
