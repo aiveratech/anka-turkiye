@@ -39,6 +39,7 @@ async function renderProvinceTrend(items){
  const params=new URLSearchParams({provinces:selected.map(row=>row.name).join(',')});
  const period=$('period').value;
  if(period!=='all')params.set('observed_from',new Date(Date.now()-Number(period)*3600000).toISOString());
+ for(const [id,param] of [['minMag','min_magnitude'],['maxMag','max_magnitude'],['minDepth','min_depth_km'],['maxDepth','max_depth_km']]){const value=$(id).value;if(value!=='')params.set(param,value)}
  try{
   const response=await fetch(API+'/analytics/earthquakes/province-comparison/timeline?'+params.toString(),{headers:{Accept:'application/json'}});
   if(!response.ok)throw Error('province comparison timeline HTTP '+response.status);
