@@ -376,7 +376,7 @@ async def earthquake_province_comparison_timeline(
             for (province, day), count in sorted(grouped.items(), key=lambda pair: (pair[0][1], pair[0][0]))
         ]
     return {
-        "data": [_serialize_observation(row) for row in rows],
+        "data": [dict(row) for row in rows],
         "count": len(rows),
         "request_id": request.state.request_id,
         "notice": "Günlük il karşılaştırması yalnızca ANKA'da saklanan deprem kayıtlarını kapsar; eksiksiz tarihsel arşiv veya risk tahmini değildir.",
