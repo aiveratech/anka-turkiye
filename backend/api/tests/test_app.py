@@ -167,6 +167,42 @@ class ApiApplicationTests(unittest.TestCase):
         self.assertEqual(response.json()["count"], 1)
         self.assertEqual(response.json()["data"][0]["date"], "2026-12-17")
 
+    def test_earthquake_density_groups_only_source_coordinates(self):
+        afad = self.source()
+        afad["source_id"] = "afad-earthquake"
+        self.client.post("/observations", json={
+            "source": afad, "record_id": "density-1",
+            "observed_at": "2026-12-17T10:00:00Z",
+            "measurement_type": "earthquake",
+            "value": {"magnitude": 3.2, "depth_km": 8, "province": "Sivas"},
+            "longitude": 36.01, "latitude": 39.01,
+        })
+        self.client.post("/observations", json={
+            "source": afad, "record_id": "density-2",
+            "observed_at": "2026-12-17T11:00:00Z",
+            "measurement_type": "earthquake",
+            "value": {"magnitude": 4.1, "depth_km": 10, "province": "Sivas"},
+            "longitude": 36.02, "latitude": 39.02,
+        })
+        self.client.post("/observations", json={
+            "source": self.source(), "record_id": "density-other-source",
+            "observed_at": "2026-12-17T12:00:00Z",
+            "measurement_type": "earthquake",
+            "value": {"magnitude": 5.0, "depth_km": 4, "province": "Ankara"},
+            "longitude": 36.03, "latitude": 39.03,
+        })
+        response = self.client.get("/analytics/earthquakes/density?grid_size=0.1")
+        self.assertEqual(response.status_code, 200)
+        body = response.json()
+        self.assertEqual(body["count"], 1)
+        self.assertEqual(body["data"][0]["event_count"], 2)
+        self.assertEqual(body["data"][0]["max_magnitude"], 4.1)
+        self.assertIn("tahmin haritası değildir", body["notice"])
+
+    def test_earthquake_density_rejects_invalid_grid_size(self):
+        response = self.client.get("/analytics/earthquakes/density?grid_size=1")
+        self.assertEqual(response.status_code, 422)
+
     def test_province_analytics(self):
         self.create_event("sivas-1", "2026-12-16T10:00:00Z", "Sivas", 3.0, 6)
         self.create_event("sivas-2", "2026-12-17T10:00:00Z", "Sivas", 4.0, 10)
