@@ -408,7 +408,7 @@ async def earthquake_province_detail(
             "province": province,
             "summary": _serialize_observation(summary),
             "timeline": [_serialize_observation(row) for row in timeline],
-            "magnitude_distribution": [_serialize_observation(row) for row in magnitude_distribution],
+            "magnitude_distribution": [dict(row) for row in magnitude_distribution],
         },
         "request_id": request.state.request_id,
         "notice": "Analiz yalnızca ANKA'da saklanan ve il bilgisi eşleşen deprem gözlemlerini kapsar; tam tarihsel arşiv veya risk tahmini değildir.",
