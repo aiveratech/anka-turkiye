@@ -344,6 +344,45 @@ async def earthquake_province_analytics(
 
 
 
+@app.get("/analytics/earthquakes/province-comparison/timeline")
+async def earthquake_province_comparison_timeline(
+    request: Request,
+    provinces: str = Query(..., min_length=1, max_length=500, description="Comma-separated list of up to five province names"),
+    observed_from: datetime | None = Query(default=None, description="Inclusive ISO-8601 timestamp with timezone"),
+    observed_to: datetime | None = Query(default=None, description="Inclusive ISO-8601 timestamp with timezone"),
+):
+    _validate_date_range(observed_from, observed_to)
+    province_names = list(dict.fromkeys(name.strip() for name in provinces.split(",") if name.strip()))
+    if not province_names or len(province_names) > 5 or any(len(name) > 100 for name in province_names):
+        raise HTTPException(status_code=422, detail="provinces must contain 1 to 5 valid province names")
+    repository = getattr(request.app.state, "repository", None)
+    if repository is not None:
+        rows = await repository.earthquake_province_daily_comparison(
+            province_names, observed_from=observed_from, observed_to=observed_to
+        )
+    else:
+        selected = {name.casefold() for name in province_names}
+        grouped: dict[tuple[str, str], int] = {}
+        for item in _memory_earthquake_rows(observed_from=observed_from, observed_to=observed_to):
+            value = item.get("value") if isinstance(item.get("value"), dict) else {}
+            province = str(value.get("province", "")).strip()
+            if province.casefold() not in selected:
+                continue
+            day = _parse_observed_at(item["observed_at"]).date().isoformat()
+            key = (province, day)
+            grouped[key] = grouped.get(key, 0) + 1
+        rows = [
+            {"province": province, "date": day, "event_count": count}
+            for (province, day), count in sorted(grouped.items(), key=lambda pair: (pair[0][1], pair[0][0]))
+        ]
+    return {
+        "data": [_serialize_observation(row) for row in rows],
+        "count": len(rows),
+        "request_id": request.state.request_id,
+        "notice": "Günlük il karşılaştırması yalnızca ANKA'da saklanan deprem kayıtlarını kapsar; eksiksiz tarihsel arşiv veya risk tahmini değildir.",
+    }
+
+
 @app.get("/analytics/earthquakes/province/{province}")
 async def earthquake_province_detail(
     province: str,
