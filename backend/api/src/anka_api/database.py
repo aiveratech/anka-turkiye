@@ -99,16 +99,90 @@ class ObservationRepository:
                   AND ($4::timestamptz IS NULL OR observed_at <= $4)
                   AND ($5::text IS NULL OR lower(value ->> 'province') = lower($5))
                   AND (
-                    $6::double precision IS NULL OR
-                    CASE WHEN value ->> 'magnitude' ~ '^-?[0-9]+([.][0-9]+)?$'
-                         THEN (value ->> 'magnitude')::double precision
-                         ELSE NULL END >= $6
+                    $6::double precision IS NULL OR (
+                        value ->> 'magnitude' ~ '^-?[0-9]+([.][0-9]+)?
+                ORDER BY observed_at DESC, observation_id DESC
+                LIMIT $8
+                """,
+                source_id, measurement_type, observed_from, observed_to, province,
+                min_magnitude, max_magnitude, limit,
+            )
+        return [dict(row) for row in rows]
+
+    async def earthquake_province_summary(
+        self,
+        *,
+        observed_from: datetime | None = None,
+        observed_to: datetime | None = None,
+    ) -> list[dict[str, Any]]:
+        async with self._pool.acquire() as connection:
+            rows = await connection.fetch(
+                """
+                SELECT
+                    value ->> 'province' AS province,
+                    count(*)::bigint AS event_count,
+                    max(CASE WHEN value ->> 'magnitude' ~ '^-?[0-9]+([.][0-9]+)?$'
+                        THEN (value ->> 'magnitude')::double precision END) AS max_magnitude,
+                    avg(CASE WHEN value ->> 'depth_km' ~ '^-?[0-9]+([.][0-9]+)?$'
+                        THEN (value ->> 'depth_km')::double precision END) AS avg_depth_km,
+                    max(observed_at) AS latest_observed_at
+                FROM observations
+                WHERE measurement_type = 'earthquake'
+                  AND ($1::timestamptz IS NULL OR observed_at >= $1)
+                  AND ($2::timestamptz IS NULL OR observed_at <= $2)
+                  AND nullif(trim(value ->> 'province'), '') IS NOT NULL
+                GROUP BY value ->> 'province'
+                ORDER BY event_count DESC, province ASC
+                """,
+                observed_from, observed_to,
+            )
+        return [dict(row) for row in rows]
+
+                        AND (value ->> 'magnitude')::double precision >= $6
+                    )
                   )
                   AND (
-                    $7::double precision IS NULL OR
-                    CASE WHEN value ->> 'magnitude' ~ '^-?[0-9]+([.][0-9]+)?$'
-                         THEN (value ->> 'magnitude')::double precision
-                         ELSE NULL END <= $7
+                    $7::double precision IS NULL OR (
+                        value ->> 'magnitude' ~ '^-?[0-9]+([.][0-9]+)?
+                ORDER BY observed_at DESC, observation_id DESC
+                LIMIT $8
+                """,
+                source_id, measurement_type, observed_from, observed_to, province,
+                min_magnitude, max_magnitude, limit,
+            )
+        return [dict(row) for row in rows]
+
+    async def earthquake_province_summary(
+        self,
+        *,
+        observed_from: datetime | None = None,
+        observed_to: datetime | None = None,
+    ) -> list[dict[str, Any]]:
+        async with self._pool.acquire() as connection:
+            rows = await connection.fetch(
+                """
+                SELECT
+                    value ->> 'province' AS province,
+                    count(*)::bigint AS event_count,
+                    max(CASE WHEN value ->> 'magnitude' ~ '^-?[0-9]+([.][0-9]+)?$'
+                        THEN (value ->> 'magnitude')::double precision END) AS max_magnitude,
+                    avg(CASE WHEN value ->> 'depth_km' ~ '^-?[0-9]+([.][0-9]+)?$'
+                        THEN (value ->> 'depth_km')::double precision END) AS avg_depth_km,
+                    max(observed_at) AS latest_observed_at
+                FROM observations
+                WHERE measurement_type = 'earthquake'
+                  AND ($1::timestamptz IS NULL OR observed_at >= $1)
+                  AND ($2::timestamptz IS NULL OR observed_at <= $2)
+                  AND nullif(trim(value ->> 'province'), '') IS NOT NULL
+                GROUP BY value ->> 'province'
+                ORDER BY event_count DESC, province ASC
+                """,
+                observed_from, observed_to,
+            )
+        return [dict(row) for row in rows]
+
+                        AND (value ->> 'magnitude')::double precision <= $7
+                    )
                   )
                 ORDER BY observed_at DESC, observation_id DESC
                 LIMIT $8
