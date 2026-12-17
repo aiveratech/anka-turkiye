@@ -327,6 +327,69 @@ async def earthquake_province_analytics(
 
 
 
+@app.get("/analytics/earthquakes/density")
+async def earthquake_spatial_density(
+    request: Request,
+    source_id: str | None = Query(default="afad-earthquake", min_length=1, max_length=128),
+    observed_from: datetime | None = Query(default=None, description="Inclusive ISO-8601 timestamp with timezone"),
+    observed_to: datetime | None = Query(default=None, description="Inclusive ISO-8601 timestamp with timezone"),
+    grid_size: float = Query(default=0.1, ge=0.02, le=0.5),
+):
+    """Aggregate stored earthquake coordinates into display-only density cells."""
+    _validate_date_range(observed_from, observed_to)
+    repository = getattr(request.app.state, "repository", None)
+    if repository is not None:
+        rows = await repository.earthquake_spatial_density(
+            source_id=source_id, observed_from=observed_from,
+            observed_to=observed_to, grid_size=grid_size,
+        )
+    else:
+        cells: dict[tuple[float, float], list[dict]] = {}
+        for item in _memory_earthquake_rows(observed_from=observed_from, observed_to=observed_to):
+            if source_id and item.get("source_id") != source_id:
+                continue
+            geometry = item.get("geometry") or {}
+            coordinates = geometry.get("coordinates") if isinstance(geometry, dict) else None
+            if not isinstance(coordinates, (list, tuple)) or len(coordinates) < 2:
+                continue
+            try:
+                longitude, latitude = float(coordinates[0]), float(coordinates[1])
+            except (TypeError, ValueError):
+                continue
+            if not (-180 <= longitude <= 180 and -90 <= latitude <= 90):
+                continue
+            key = (round(round(longitude / grid_size) * grid_size, 6),
+                   round(round(latitude / grid_size) * grid_size, 6))
+            cells.setdefault(key, []).append(item)
+        rows = []
+        for (longitude, latitude), events in cells.items():
+            magnitudes, depths = [], []
+            for event in events:
+                value = event.get("value") if isinstance(event.get("value"), dict) else {}
+                try:
+                    magnitudes.append(float(value["magnitude"]))
+                except (KeyError, TypeError, ValueError):
+                    pass
+                try:
+                    depths.append(float(value["depth_km"]))
+                except (KeyError, TypeError, ValueError):
+                    pass
+            rows.append({
+                "longitude": longitude, "latitude": latitude,
+                "event_count": len(events),
+                "max_magnitude": max(magnitudes) if magnitudes else None,
+                "avg_depth_km": sum(depths) / len(depths) if depths else None,
+            })
+        rows.sort(key=lambda row: (-row["event_count"], row["latitude"], row["longitude"]))
+    return {
+        "data": rows, "count": len(rows),
+        "grid_size_degrees": grid_size,
+        "source_id": source_id,
+        "request_id": request.state.request_id,
+        "notice": "Yoğunluk hücreleri yalnızca ANKA'da saklanan, koordinatı bulunan deprem kayıtlarının sayımını gösterir; tehlike veya tahmin haritası değildir.",
+    }
+
+
 @app.get("/analytics/earthquakes/timeline")
 async def earthquake_timeline(
     request: Request,
