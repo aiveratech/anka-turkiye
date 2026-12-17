@@ -43,10 +43,17 @@ function renderEvents(items){$('events').innerHTML=items.length?items.slice(0,40
 async function renderDensity(){
  const token=++densityRequestToken;
  if(!viewer||!densityEnabled){densityLayer.forEach(entity=>viewer?.entities.remove(entity));densityLayer=[];densityCacheKey=null;return}
- const period=$('period').value,cacheKey='afad-earthquake|'+period;
- if(densityCacheKey===cacheKey)return;
+ const period=$('period').value;
  const params=new URLSearchParams({source_id:'afad-earthquake',grid_size_m:'10000'});
  if(period!=='all')params.set('observed_from',new Date(Date.now()-Number(period)*3600000).toISOString());
+ const locationQuery=$('province').value.trim();
+ if(locationQuery)params.set('location_query',locationQuery);
+ for(const [id,param] of [['minMag','min_magnitude'],['maxMag','max_magnitude'],['minDepth','min_depth_km'],['maxDepth','max_depth_km']]){
+  const value=$(id).value;
+  if(value!=='')params.set(param,value);
+ }
+ const cacheKey=params.toString();
+ if(densityCacheKey===cacheKey)return;
  try{
   const response=await fetch(API+'/analytics/earthquakes/density?'+params.toString(),{headers:{Accept:'application/json'}});
   if(!response.ok)throw Error('density HTTP '+response.status);
