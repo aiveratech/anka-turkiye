@@ -63,10 +63,14 @@ async function renderProvinceTrend(items){
 }
 function exportFilteredCsv(){
  const columns=['Tarih (UTC)','Büyüklük','Derinlik (km)','İl','İlçe','Konum','Enlem','Boylam','Kaynak','Kayıt Kimliği','Veri Niteliği'];
+ const safeText=value=>{
+  const text=String(value??'');
+  return /^[\\s\\u0000-\\u001f]*[=+@-]/.test(text)?"'"+text:text;
+ };
  const quote=value=>'"'+String(value??'').replace(/"/g,'""')+'"';
  const rows=currentItems.map(item=>{
   const value=item.value||{},coordinates=item.geometry?.coordinates||[];
-  return [item.observed_at||'',value.magnitude??'',value.depth_km??'',value.province||'',value.district||'',value.location||'',coordinates[1]??'',coordinates[0]??'',item.source_id||'afad-earthquake',item.source_record_id||item.observation_id||'',item.quality||'unverified'];
+  return [item.observed_at||'',value.magnitude??'',value.depth_km??'',safeText(value.province||''),safeText(value.district||''),safeText(value.location||''),coordinates[1]??'',coordinates[0]??'',safeText(item.source_id||'afad-earthquake'),safeText(item.source_record_id||item.observation_id||''),safeText(item.quality||'unverified')];
  });
  const csv='\\uFEFF'+[columns,...rows].map(row=>row.map(quote).join(';')).join('\\r\\n');
  const blob=new Blob([csv],{type:'text/csv;charset=utf-8;'});
