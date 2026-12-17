@@ -1,26 +1,50 @@
-"""FastAPI application exposing the first ANKA service endpoints."""
+"""FastAPI application exposing ANKA observation APIs."""
 
 from __future__ import annotations
 
+import json
+import os
+from contextlib import asynccontextmanager
 from datetime import datetime, timezone
 from threading import RLock
 from uuid import uuid4
 
+import asyncpg
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict, Field
 
 from anka_data.models import SourceMetadata
 from anka_data.normalize import DataValidationError, normalize_observation
+from anka_api.database import ObservationRepository
 
-app = FastAPI(
-    title="ANKA Türkiye API",
-    version="0.2.0",
-    description="Source-aware geospatial observation API prototype.",
-)
 
 _observations: list[dict] = []
 _lock = RLock()
+
+
+@asynccontextmanager
+async def lifespan(application: FastAPI):
+    database_url = os.getenv("DATABASE_URL")
+    application.state.repository = None
+    if database_url:
+        pool = await asyncpg.create_pool(database_url, min_size=1, max_size=10)
+        application.state.pool = pool
+        application.state.repository = ObservationRepository(pool)
+    try:
+        yield
+    finally:
+        pool = getattr(application.state, "pool", None)
+        if pool is not None:
+            await pool.close()
+
+
+app = FastAPI(
+    title="ANKA Türkiye API",
+    version="0.3.0",
+    description="Source-aware geospatial observation API prototype.",
+    lifespan=lifespan,
+)
 
 
 class SourceInput(BaseModel):
@@ -67,20 +91,30 @@ async def http_error_handler(request: Request, exc: HTTPException):
 
 
 @app.get("/health")
-def health():
+async def health(request: Request):
+    repository = getattr(request.app.state, "repository", None)
+    database_status = "not_configured"
+    if repository is not None:
+        try:
+            async with request.app.state.pool.acquire() as connection:
+                await connection.fetchval("SELECT 1")
+            database_status = "connected"
+        except Exception:
+            database_status = "unavailable"
+    status = "healthy" if database_status in {"connected", "not_configured"} else "degraded"
     return {
-        "status": "healthy",
+        "status": status,
         "service": "anka-backend-api",
         "version": app.version,
+        "database": database_status,
         "timestamp": datetime.now(timezone.utc).isoformat().replace("+00:00", "Z"),
     }
 
 
 @app.post("/observations", status_code=201)
-def create_observation(payload: ObservationInput, request: Request):
+async def create_observation(payload: ObservationInput, request: Request):
     source = SourceMetadata(**payload.source.model_dump())
     normalized_payload = payload.model_dump(exclude={"source"})
-    normalized_payload["record_id"] = normalized_payload.pop("record_id")
     try:
         observation = normalize_observation(
             normalized_payload,
@@ -91,16 +125,32 @@ def create_observation(payload: ObservationInput, request: Request):
         raise HTTPException(status_code=422, detail=str(error)) from error
 
     result = observation.to_dict()
-    with _lock:
-        _observations.append(result)
-    return {
-        "data": result,
-        "request_id": request.state.request_id,
-    }
+    repository = getattr(request.app.state, "repository", None)
+    if repository is not None:
+        await repository.register_source(payload.source.model_dump())
+        result = await repository.insert_observation(result)
+        if isinstance(result.get("value"), str):
+            result["value"] = json.loads(result["value"])
+        if result.get("longitude") is not None:
+            result["geometry"] = {
+                "type": "Point",
+                "coordinates": [result.pop("longitude"), result.pop("latitude")],
+            }
+        else:
+            result["geometry"] = None
+        for key in ("observed_at", "ingested_at"):
+            value = result.get(key)
+            if isinstance(value, datetime):
+                result[key] = value.astimezone(timezone.utc).isoformat().replace("+00:00", "Z")
+    else:
+        with _lock:
+            _observations.append(result)
+
+    return {"data": result, "request_id": request.state.request_id}
 
 
 @app.get("/observations")
-def list_observations(
+async def list_observations(
     request: Request,
     source_id: str | None = None,
     measurement_type: str | None = None,
@@ -108,14 +158,31 @@ def list_observations(
 ):
     if not 1 <= limit <= 500:
         raise HTTPException(status_code=422, detail="limit must be between 1 and 500")
-    with _lock:
-        items = list(_observations)
-    if source_id:
-        items = [item for item in items if item["source_id"] == source_id]
-    if measurement_type:
-        items = [item for item in items if item["measurement_type"] == measurement_type]
-    return {
-        "data": items[-limit:],
-        "count": min(len(items), limit),
-        "request_id": request.state.request_id,
-    }
+    repository = getattr(request.app.state, "repository", None)
+    if repository is not None:
+        items = await repository.list_observations(
+            source_id=source_id, measurement_type=measurement_type, limit=limit
+        )
+        for item in items:
+            if isinstance(item.get("value"), str):
+                item["value"] = json.loads(item["value"])
+            if item.get("longitude") is not None:
+                item["geometry"] = {
+                    "type": "Point",
+                    "coordinates": [item.pop("longitude"), item.pop("latitude")],
+                }
+            else:
+                item["geometry"] = None
+            for key in ("observed_at", "ingested_at"):
+                value = item.get(key)
+                if isinstance(value, datetime):
+                    item[key] = value.astimezone(timezone.utc).isoformat().replace("+00:00", "Z")
+    else:
+        with _lock:
+            items = list(_observations)
+        if source_id:
+            items = [item for item in items if item["source_id"] == source_id]
+        if measurement_type:
+            items = [item for item in items if item["measurement_type"] == measurement_type]
+        items = items[-limit:]
+    return {"data": items, "count": len(items), "request_id": request.state.request_id}
