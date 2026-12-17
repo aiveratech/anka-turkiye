@@ -130,7 +130,7 @@ class ObservationRepository:
                 SELECT count(*)::bigint AS record_count,
                     min(observed_at) AS oldest_observed_at,
                     max(observed_at) AS newest_observed_at,
-                    count(DISTINCT value ->> 'province')::bigint AS province_count
+                    count(DISTINCT nullif(trim(value ->> 'province'), ''))::bigint AS province_count
                 FROM observations
                 WHERE source_id = $1 AND measurement_type = 'earthquake'
                 """,
