@@ -262,6 +262,7 @@ class ObservationRepository:
         max_magnitude: float | None = None,
         min_depth_km: float | None = None,
         max_depth_km: float | None = None,
+        location_query: str | None = None,
     ) -> list[dict[str, Any]]:
         """Return UTC daily earthquake counts for selected provinces and active filters."""
         async with self._pool.acquire() as connection:
@@ -289,9 +290,123 @@ class ObservationRepository:
                     AND (value ->> 'depth_km')::float8 >= $6
                   ))
                   AND ($7::float8 IS NULL OR value ->> 'depth_km' IS NULL OR (
-                    value ->> 'depth_km' ~ '^-?[0-9]+([.][0-9]+)?$'
+                    value ->> 'depth_km' ~ '^-?[0-9]+([.][0-9]+)?, (observed_at AT TIME ZONE 'UTC')::date
+                ORDER BY (observed_at AT TIME ZONE 'UTC')::date ASC, province ASC
+                """,
+                [name.strip().lower() for name in provinces], observed_from, observed_to,
+                min_magnitude, max_magnitude, min_depth_km, max_depth_km, location_query,
+            )
+        return [dict(row) for row in rows]
+
+
+    async def earthquake_daily_timeline(
+        self,
+        *,
+        observed_from: datetime | None = None,
+        observed_to: datetime | None = None,
+        source_id: str | None = None,
+    ) -> list[dict[str, Any]]:
+        """Aggregate stored earthquake observations into UTC calendar days."""
+        async with self._pool.acquire() as connection:
+            rows = await connection.fetch(
+                """
+                SELECT
+                    (observed_at AT TIME ZONE 'UTC')::date::text AS date,
+                    count(*)::bigint AS event_count,
+                    max(CASE
+                        WHEN value ->> 'magnitude' ~ '^-?[0-9]+([.][0-9]+)?$'
+                        THEN (value ->> 'magnitude')::double precision
+                    END) AS max_magnitude,
+                    avg(CASE
+                        WHEN value ->> 'depth_km' ~ '^-?[0-9]+([.][0-9]+)?$'
+                        THEN (value ->> 'depth_km')::double precision
+                    END) AS avg_depth_km
+                FROM observations
+                WHERE measurement_type = 'earthquake'
+                  AND ($1::text IS NULL OR source_id = $1)
+                  AND ($2::timestamptz IS NULL OR observed_at >= $2)
+                  AND ($3::timestamptz IS NULL OR observed_at <= $3)
+                GROUP BY (observed_at AT TIME ZONE 'UTC')::date
+                ORDER BY (observed_at AT TIME ZONE 'UTC')::date ASC
+                """,
+                source_id, observed_from, observed_to,
+            )
+        return [dict(row) for row in rows]
+
+
+    async def earthquake_spatial_density(
+        self,
+        *,
+        source_id: str | None = None,
+        observed_from: datetime | None = None,
+        observed_to: datetime | None = None,
+        grid_size: float = 10000,
+        location_query: str | None = None,
+        min_magnitude: float | None = None,
+        max_magnitude: float | None = None,
+        min_depth_km: float | None = None,
+        max_depth_km: float | None = None,
+    ) -> list[dict[str, Any]]:
+        """Aggregate filtered earthquake points into equal-area metric cells (EPSG:6933)."""
+        async with self._pool.acquire() as connection:
+            rows = await connection.fetch(
+                """
+                WITH cells AS (
+                    SELECT
+                        ST_SnapToGrid(ST_Transform(location::geometry, 6933), $4) AS cell,
+                        value
+                    FROM observations
+                    WHERE measurement_type = 'earthquake'
+                      AND location IS NOT NULL
+                      AND ($1::text IS NULL OR source_id = $1)
+                      AND ($2::timestamptz IS NULL OR observed_at >= $2)
+                      AND ($3::timestamptz IS NULL OR observed_at <= $3)
+                      AND ($5::text IS NULL OR concat_ws(' ',
+                          value ->> 'province', value ->> 'district', value ->> 'location'
+                      ) ILIKE '%' || $5 || '%')
+                      AND ($6::double precision IS NULL OR CASE
+                          WHEN value ->> 'magnitude' ~ '^-?[0-9]+([.][0-9]+)?$'
+                          THEN (value ->> 'magnitude')::double precision >= $6
+                          ELSE false END)
+                      AND ($7::double precision IS NULL OR CASE
+                          WHEN value ->> 'magnitude' ~ '^-?[0-9]+([.][0-9]+)?$'
+                          THEN (value ->> 'magnitude')::double precision <= $7
+                          ELSE false END)
+                      AND ($8::double precision IS NULL OR value ->> 'depth_km' IS NULL OR CASE
+                          WHEN value ->> 'depth_km' ~ '^-?[0-9]+([.][0-9]+)?$'
+                          THEN (value ->> 'depth_km')::double precision >= $8
+                          ELSE false END)
+                      AND ($9::double precision IS NULL OR value ->> 'depth_km' IS NULL OR CASE
+                          WHEN value ->> 'depth_km' ~ '^-?[0-9]+([.][0-9]+)?$'
+                          THEN (value ->> 'depth_km')::double precision <= $9
+                          ELSE false END)
+                )
+                SELECT
+                    ST_X(ST_Transform(ST_Centroid(cell), 4326)) AS longitude,
+                    ST_Y(ST_Transform(ST_Centroid(cell), 4326)) AS latitude,
+                    count(*)::bigint AS event_count,
+                    max(CASE
+                        WHEN value ->> 'magnitude' ~ '^-?[0-9]+([.][0-9]+)?$'
+                        THEN (value ->> 'magnitude')::double precision
+                    END) AS max_magnitude,
+                    avg(CASE
+                        WHEN value ->> 'depth_km' ~ '^-?[0-9]+([.][0-9]+)?$'
+                        THEN (value ->> 'depth_km')::double precision
+                    END) AS avg_depth_km
+                FROM cells
+                GROUP BY cell
+                ORDER BY event_count DESC, latitude, longitude
+                """,
+                source_id, observed_from, observed_to, grid_size, location_query,
+                min_magnitude, max_magnitude, min_depth_km, max_depth_km,
+            )
+        return [dict(row) for row in rows]
+
                     AND (value ->> 'depth_km')::float8 <= $7
                   ))
+                  AND ($8::text IS NULL OR concat_ws(' ',
+                    value ->> 'province', value ->> 'district', value ->> 'location'
+                  ) ILIKE '%' || $8 || '%')
                 GROUP BY value ->> 'province', (observed_at AT TIME ZONE 'UTC')::date
                 ORDER BY (observed_at AT TIME ZONE 'UTC')::date ASC, province ASC
                 """,
