@@ -1,0 +1,13 @@
+[build-system]
+requires = ["setuptools>=69"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "anka-afad-source"
+version = "0.1.0"
+description = "AFAD earthquake event source adapter for ANKA Türkiye"
+requires-python = ">=3.11"
+dependencies = ["httpx>=0.27,<1"]
+
+[tool.setuptools]
+py-modules = ["afad_source"]
