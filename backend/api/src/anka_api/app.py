@@ -326,6 +326,41 @@ async def earthquake_province_analytics(
     }
 
 
+
+@app.get("/sources/afad/earthquakes/coverage")
+async def afad_earthquake_archive_coverage(request: Request):
+    """Describe stored AFAD archive coverage; this is not a completeness guarantee."""
+    repository = getattr(request.app.state, "repository", None)
+    if repository is not None:
+        coverage = await repository.earthquake_archive_coverage()
+    else:
+        rows = _memory_earthquake_rows()
+        times = [_parse_observed_at(item["observed_at"]) for item in rows]
+        provinces = {
+            str((item.get("value") or {}).get("province", "")).strip()
+            for item in rows
+            if isinstance(item.get("value"), dict)
+            and str((item.get("value") or {}).get("province", "")).strip()
+        }
+        coverage = {
+            "record_count": len(rows),
+            "oldest_observed_at": min(times) if times else None,
+            "newest_observed_at": max(times) if times else None,
+            "province_count": len(provinces),
+        }
+    for key in ("oldest_observed_at", "newest_observed_at"):
+        value = coverage.get(key)
+        if isinstance(value, datetime):
+            coverage[key] = value.astimezone(timezone.utc).isoformat().replace("+00:00", "Z")
+    return {
+        "data": coverage,
+        "source": AFAD_SOURCE["source_id"],
+        "coverage_status": "stored_records_only",
+        "notice": "Bu aralık ANKA'da saklanan kayıtları gösterir; AFAD tarihsel servis kapsamını veya arşivin eksiksizliğini garanti etmez.",
+        "request_id": request.state.request_id,
+    }
+
+
 @app.post("/sources/afad/earthquakes/sync")
 async def sync_afad_earthquakes(
     request: Request,
