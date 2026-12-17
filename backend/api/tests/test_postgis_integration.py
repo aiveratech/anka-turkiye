@@ -84,6 +84,15 @@ class PostGisRepositoryTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(sivas["event_count"], 2)
         self.assertEqual(sivas["max_magnitude"], 4.5)
         self.assertEqual(sivas["avg_depth_km"], 8.0)
+        timeline = await self.repository.earthquake_daily_timeline(
+            source_id=self.source_id,
+            observed_from=datetime(2026, 12, 17, 0, 0, tzinfo=timezone.utc),
+            observed_to=datetime(2026, 12, 18, 23, 59, tzinfo=timezone.utc),
+        )
+        self.assertEqual([row["date"] for row in timeline], ["2026-12-17", "2026-12-18"])
+        self.assertEqual([row["event_count"] for row in timeline], [1, 1])
+        self.assertEqual(timeline[0]["max_magnitude"], 4.5)
+
 
 
 if __name__ == "__main__":
