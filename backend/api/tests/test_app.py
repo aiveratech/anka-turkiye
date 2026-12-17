@@ -262,6 +262,35 @@ class ApiApplicationTests(unittest.TestCase):
         )
         self.assertIn("risk tahmini değildir", response.json()["notice"])
 
+    def test_province_comparison_timeline_respects_magnitude_and_depth_filters(self):
+        self.create_event("sivas-low", "2026-12-16T10:00:00Z", "Sivas", 2.1, 4)
+        self.create_event("sivas-match", "2026-12-16T13:00:00Z", "Sivas", 4.2, 12)
+        self.create_event("sivas-deep", "2026-12-16T15:00:00Z", "Sivas", 4.8, 40)
+        response = self.client.get(
+            "/analytics/earthquakes/province-comparison/timeline"
+            "?provinces=Sivas&min_magnitude=4&max_magnitude=5"
+            "&min_depth_km=10&max_depth_km=20"
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(
+            response.json()["data"],
+            [{"province": "Sivas", "date": "2026-12-16", "event_count": 1}],
+        )
+
+    def test_province_comparison_timeline_rejects_inverted_magnitude_range(self):
+        response = self.client.get(
+            "/analytics/earthquakes/province-comparison/timeline"
+            "?provinces=Sivas&min_magnitude=5&max_magnitude=3"
+        )
+        self.assertEqual(response.status_code, 422)
+
+    def test_province_comparison_timeline_rejects_inverted_depth_range(self):
+        response = self.client.get(
+            "/analytics/earthquakes/province-comparison/timeline"
+            "?provinces=Sivas&min_depth_km=30&max_depth_km=10"
+        )
+        self.assertEqual(response.status_code, 422)
+
     def test_province_comparison_timeline_rejects_more_than_five_provinces(self):
         response = self.client.get(
             "/analytics/earthquakes/province-comparison/timeline?provinces=A,B,C,D,E,F"
