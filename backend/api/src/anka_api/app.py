@@ -238,22 +238,42 @@ async def list_observations(
         )
     else:
         with _lock:
-            items = list(_observations)
-        if source_id:
-            items = [item for item in items if item.get("source_id") == source_id]
-        if measurement_type:
-            items = [item for item in items if item.get("measurement_type") == measurement_type]
-        if observed_from or observed_to or province or min_magnitude is not None or max_magnitude is not None:
-            earthquake_items = _memory_earthquake_rows(
-                observed_from=observed_from, observed_to=observed_to, province=province,
-                min_magnitude=min_magnitude, max_magnitude=max_magnitude,
-            )
-            if source_id:
-                earthquake_items = [item for item in earthquake_items if item.get("source_id") == source_id]
-            if measurement_type and measurement_type != "earthquake":
-                earthquake_items = []
-            items = [item for item in items if item.get("measurement_type") != "earthquake"] + earthquake_items
-        items = sorted(items, key=lambda item: item.get("observed_at", ""), reverse=True)[:limit]
+            items = [dict(item) for item in _observations]
+        filtered = []
+        for item in items:
+            if source_id and item.get("source_id") != source_id:
+                continue
+            if measurement_type and item.get("measurement_type") != measurement_type:
+                continue
+            observed = _parse_observed_at(item["observed_at"])
+            if observed_from and observed < observed_from:
+                continue
+            if observed_to and observed > observed_to:
+                continue
+            is_earthquake = item.get("measurement_type") == "earthquake"
+            value = item.get("value") if isinstance(item.get("value"), dict) else {}
+            if province and (
+                not is_earthquake
+                or str(value.get("province", "")).casefold() != province.casefold()
+            ):
+                continue
+            if min_magnitude is not None or max_magnitude is not None:
+                if not is_earthquake:
+                    continue
+                try:
+                    magnitude = float(value["magnitude"])
+                except (KeyError, TypeError, ValueError):
+                    continue
+                if min_magnitude is not None and magnitude < min_magnitude:
+                    continue
+                if max_magnitude is not None and magnitude > max_magnitude:
+                    continue
+            filtered.append(item)
+        items = sorted(
+            filtered,
+            key=lambda item: _parse_observed_at(item["observed_at"]),
+            reverse=True,
+        )[:limit]
     serialized = [_serialize_observation(item) for item in items]
     return {"data": serialized, "count": len(serialized), "request_id": request.state.request_id}
 
