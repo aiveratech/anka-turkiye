@@ -1,4 +1,4 @@
-const API=(window.ANKA_API_BASE_URL||'').replace(/\/$/,'');const $=id=>document.getElementById(id);let allItems=[];let currentItems=[];let viewer=null;let layer=null;let mapClickHandler=null;let mapRenderToken=0;
+const API=(window.ANKA_API_BASE_URL||'').replace(/\/$/,'');const $=id=>document.getElementById(id);let allItems=[];let currentItems=[];let viewer=null;let layer=null;let mapClickHandler=null;let mapRenderToken=0;let timelineRequestToken=0;
 const esc=v=>String(v??'—').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const dateOf=v=>new Date(v);const fmt=v=>{const d=dateOf(v);return Number.isNaN(d.getTime())?'Tarih yok':new Intl.DateTimeFormat('tr-TR',{dateStyle:'short',timeStyle:'short',timeZone:'Europe/Istanbul'}).format(d)};
 function renderArchiveCoverage(payload){const data=payload?.data||{};$('archiveCount').textContent=Number.isFinite(Number(data.record_count))?Number(data.record_count).toLocaleString('tr-TR'):'—';$('archiveProvinces').textContent=Number.isFinite(Number(data.province_count))?Number(data.province_count).toLocaleString('tr-TR'):'—';const oldest=data.oldest_observed_at?fmt(data.oldest_observed_at):'En eski kayıt yok';const newest=data.newest_observed_at?fmt(data.newest_observed_at):'En yeni kayıt yok';$('archiveRange').textContent=oldest+' – '+newest;$('archiveNotice').textContent=payload?.notice||'Arşiv kapsamı bilgisi mevcut değil.'}
@@ -9,12 +9,13 @@ function render(){const items=filtered();currentItems=items;$('total').textConte
 function provinceName(x){const v=x.value||{};return String(v.province||v.district||v.location||'Bilinmeyen').split(',')[0].trim()||'Bilinmeyen'}
 function renderProvinces(items){const counts={};items.forEach(x=>{const name=provinceName(x);counts[name]=(counts[name]||0)+1});const rows=Object.entries(counts).sort((a,b)=>b[1]-a[1]).slice(0,8),peak=Math.max(1,...rows.map(x=>x[1]));$('provinces').innerHTML=rows.length?rows.map(([name,count])=>'<div class="barrow"><span>'+esc(name)+'</span><div class="bar"><i style="width:'+(count/peak*100)+'%"></i></div><b>'+count+'</b></div>').join(''):'<p class="muted">Konum bilgisi bulunamadı.</p>'}
 async function renderTimeline(items){
+ const requestToken=++timelineRequestToken;
  const period=$('period').value;
  if(period==='24'){
   const buckets=[];
   for(let i=23;i>=0;i--){const start=Date.now()-(i+1)*3600000,end=Date.now()-i*3600000;buckets.push({start,end,count:0,label:new Date(end).toLocaleTimeString('tr-TR',{hour:'2-digit',minute:'2-digit'})})}
   items.forEach(x=>{const t=dateOf(x.observed_at).getTime(),b=buckets.find(y=>t>=y.start&&t<y.end);if(b)b.count++});
-  drawTimeline(buckets);return;
+  if(requestToken===timelineRequestToken)drawTimeline(buckets);return;
  }
  const params=new URLSearchParams({source_id:'afad-earthquake'});
  if(period!=='all')params.set('observed_from',new Date(Date.now()-Number(period)*3600000).toISOString());
@@ -22,10 +23,12 @@ async function renderTimeline(items){
   const response=await fetch(API+'/analytics/earthquakes/timeline?'+params.toString(),{headers:{Accept:'application/json'}});
   if(!response.ok)throw Error('timeline HTTP '+response.status);
   const payload=await response.json();
-  const buckets=(payload.data||[]).map(row=>({count:Number(row.event_count)||0,label:new Date(row.date+'T00:00:00Z').toLocaleDateString('tr-TR',{day:'2-digit',month:'2-digit'})}));
+  const buckets=(payload.data||[]).map(row=>({count:Number(row.event_count)||0,label:new Date(row.date+'T00:00:00Z').toLocaleDateString('tr-TR',{day:'2-digit',month:'2-digit'}),maxMagnitude:row.max_magnitude,avgDepth:row.avg_depth_km}));
+  if(requestToken!==timelineRequestToken)return;
   $('timeline').setAttribute('aria-label','ANKA kayıtlı AFAD depremlerinin günlük sayısı');
   drawTimeline(buckets);
  }catch(error){
+  if(requestToken!==timelineRequestToken)return;
   console.warn('Server timeline unavailable; using fetched observations',error);
   const grouped={};items.forEach(x=>{const day=dateOf(x.observed_at).toISOString().slice(0,10);grouped[day]=(grouped[day]||0)+1});
   drawTimeline(Object.entries(grouped).sort((a,b)=>a[0].localeCompare(b[0])).map(([date,count])=>({label:date,count})));
