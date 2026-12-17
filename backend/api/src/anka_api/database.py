@@ -258,8 +258,12 @@ class ObservationRepository:
         *,
         observed_from: datetime | None = None,
         observed_to: datetime | None = None,
+        min_magnitude: float | None = None,
+        max_magnitude: float | None = None,
+        min_depth_km: float | None = None,
+        max_depth_km: float | None = None,
     ) -> list[dict[str, Any]]:
-        """Return UTC daily earthquake counts for a bounded set of provinces."""
+        """Return UTC daily earthquake counts for selected provinces and active filters."""
         async with self._pool.acquire() as connection:
             rows = await connection.fetch(
                 """
@@ -272,10 +276,27 @@ class ObservationRepository:
                   AND lower(trim(value ->> 'province')) = ANY($1::text[])
                   AND ($2::timestamptz IS NULL OR observed_at >= $2)
                   AND ($3::timestamptz IS NULL OR observed_at <= $3)
+                  AND ($4::float8 IS NULL OR (
+                    value ->> 'magnitude' ~ '^-?[0-9]+([.][0-9]+)?$'
+                    AND (value ->> 'magnitude')::float8 >= $4
+                  ))
+                  AND ($5::float8 IS NULL OR (
+                    value ->> 'magnitude' ~ '^-?[0-9]+([.][0-9]+)?$'
+                    AND (value ->> 'magnitude')::float8 <= $5
+                  ))
+                  AND ($6::float8 IS NULL OR value ->> 'depth_km' IS NULL OR (
+                    value ->> 'depth_km' ~ '^-?[0-9]+([.][0-9]+)?$'
+                    AND (value ->> 'depth_km')::float8 >= $6
+                  ))
+                  AND ($7::float8 IS NULL OR value ->> 'depth_km' IS NULL OR (
+                    value ->> 'depth_km' ~ '^-?[0-9]+([.][0-9]+)?$'
+                    AND (value ->> 'depth_km')::float8 <= $7
+                  ))
                 GROUP BY value ->> 'province', (observed_at AT TIME ZONE 'UTC')::date
                 ORDER BY (observed_at AT TIME ZONE 'UTC')::date ASC, province ASC
                 """,
                 [name.strip().lower() for name in provinces], observed_from, observed_to,
+                min_magnitude, max_magnitude, min_depth_km, max_depth_km,
             )
         return [dict(row) for row in rows]
 
