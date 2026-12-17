@@ -262,6 +262,27 @@ class ApiApplicationTests(unittest.TestCase):
         )
         self.assertIn("risk tahmini değildir", response.json()["notice"])
 
+    def test_province_comparison_timeline_respects_location_query(self):
+        self.create_event("sivas-merkez", "2026-12-16T10:00:00Z", "Sivas", 3.5, 8)
+        self.create_event("sivas-gurun", "2026-12-16T11:00:00Z", "Sivas", 3.8, 9)
+        with _lock:
+            for item in _observations:
+                if item.get("source_record_id") == "sivas-merkez":
+                    item["value"]["district"] = "Merkez"
+                    item["value"]["location"] = "Sivas Merkez"
+                elif item.get("source_record_id") == "sivas-gurun":
+                    item["value"]["district"] = "Gürün"
+                    item["value"]["location"] = "Gürün"
+        response = self.client.get(
+            "/analytics/earthquakes/province-comparison/timeline"
+            "?provinces=Sivas&location_query=Merkez"
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(
+            response.json()["data"],
+            [{"province": "Sivas", "date": "2026-12-16", "event_count": 1}],
+        )
+
     def test_province_comparison_timeline_respects_magnitude_and_depth_filters(self):
         self.create_event("sivas-low", "2026-12-16T10:00:00Z", "Sivas", 2.1, 4)
         self.create_event("sivas-match", "2026-12-16T13:00:00Z", "Sivas", 4.2, 12)
