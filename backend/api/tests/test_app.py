@@ -142,6 +142,31 @@ class ApiApplicationTests(unittest.TestCase):
         )
         self.assertEqual(response.status_code, 422)
 
+
+    def test_earthquake_daily_timeline_groups_utc_days(self):
+        self.create_event("sivas-1", "2026-12-17T01:00:00Z", "Sivas", 3.2, 6)
+        self.create_event("sivas-2", "2026-12-17T23:00:00Z", "Sivas", 4.1, 10)
+        self.create_event("ankara-1", "2026-12-18T00:30:00Z", "Ankara", 2.5, 12)
+        response = self.client.get("/analytics/earthquakes/timeline")
+        self.assertEqual(response.status_code, 200)
+        rows = response.json()["data"]
+        self.assertEqual([row["date"] for row in rows], ["2026-12-17", "2026-12-18"])
+        self.assertEqual(rows[0]["event_count"], 2)
+        self.assertEqual(rows[0]["max_magnitude"], 4.1)
+        self.assertEqual(rows[0]["avg_depth_km"], 8.0)
+        self.assertEqual(rows[1]["event_count"], 1)
+        self.assertIn("eksiksizliğini", response.json()["notice"])
+
+    def test_earthquake_timeline_respects_date_range(self):
+        self.create_event("old", "2026-12-16T23:59:59Z", "Sivas", 3.0)
+        self.create_event("new", "2026-12-17T00:00:00Z", "Sivas", 3.5)
+        response = self.client.get(
+            "/analytics/earthquakes/timeline?observed_from=2026-12-17T00:00:00Z"
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()["count"], 1)
+        self.assertEqual(response.json()["data"][0]["date"], "2026-12-17")
+
     def test_province_analytics(self):
         self.create_event("sivas-1", "2026-12-16T10:00:00Z", "Sivas", 3.0, 6)
         self.create_event("sivas-2", "2026-12-17T10:00:00Z", "Sivas", 4.0, 10)
