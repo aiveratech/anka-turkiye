@@ -39,7 +39,7 @@ class Observation:
     observed_at: datetime
     ingested_at: datetime
     measurement_type: str
-    value: float | str | bool
+    value: Any
     unit: str | None
     longitude: float | None
     latitude: float | None
