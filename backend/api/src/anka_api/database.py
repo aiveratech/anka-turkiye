@@ -3,13 +3,14 @@
 from __future__ import annotations
 
 import json
+from datetime import datetime
 from typing import Any
 
 import asyncpg
 
 
 class ObservationRepository:
-    """Persistence adapter. Expects database schema migration 001 to be applied."""
+    """Persistence adapter. Expects database migrations 001 and 002 to be applied."""
 
     def __init__(self, pool: asyncpg.Pool) -> None:
         self._pool = pool
@@ -77,6 +78,11 @@ class ObservationRepository:
         *,
         source_id: str | None = None,
         measurement_type: str | None = None,
+        observed_from: datetime | None = None,
+        observed_to: datetime | None = None,
+        province: str | None = None,
+        min_magnitude: float | None = None,
+        max_magnitude: float | None = None,
         limit: int = 100,
     ) -> list[dict[str, Any]]:
         async with self._pool.acquire() as connection:
@@ -89,9 +95,54 @@ class ObservationRepository:
                 FROM observations
                 WHERE ($1::text IS NULL OR source_id = $1)
                   AND ($2::text IS NULL OR measurement_type = $2)
+                  AND ($3::timestamptz IS NULL OR observed_at >= $3)
+                  AND ($4::timestamptz IS NULL OR observed_at <= $4)
+                  AND ($5::text IS NULL OR lower(value ->> 'province') = lower($5))
+                  AND (
+                    $6::double precision IS NULL OR
+                    CASE WHEN value ->> 'magnitude' ~ '^-?[0-9]+([.][0-9]+)?$'
+                         THEN (value ->> 'magnitude')::double precision
+                         ELSE NULL END >= $6
+                  )
+                  AND (
+                    $7::double precision IS NULL OR
+                    CASE WHEN value ->> 'magnitude' ~ '^-?[0-9]+([.][0-9]+)?$'
+                         THEN (value ->> 'magnitude')::double precision
+                         ELSE NULL END <= $7
+                  )
                 ORDER BY observed_at DESC, observation_id DESC
-                LIMIT $3
+                LIMIT $8
                 """,
-                source_id, measurement_type, limit,
+                source_id, measurement_type, observed_from, observed_to, province,
+                min_magnitude, max_magnitude, limit,
+            )
+        return [dict(row) for row in rows]
+
+    async def earthquake_province_summary(
+        self,
+        *,
+        observed_from: datetime | None = None,
+        observed_to: datetime | None = None,
+    ) -> list[dict[str, Any]]:
+        async with self._pool.acquire() as connection:
+            rows = await connection.fetch(
+                """
+                SELECT
+                    value ->> 'province' AS province,
+                    count(*)::bigint AS event_count,
+                    max(CASE WHEN value ->> 'magnitude' ~ '^-?[0-9]+([.][0-9]+)?$'
+                        THEN (value ->> 'magnitude')::double precision END) AS max_magnitude,
+                    avg(CASE WHEN value ->> 'depth_km' ~ '^-?[0-9]+([.][0-9]+)?$'
+                        THEN (value ->> 'depth_km')::double precision END) AS avg_depth_km,
+                    max(observed_at) AS latest_observed_at
+                FROM observations
+                WHERE measurement_type = 'earthquake'
+                  AND ($1::timestamptz IS NULL OR observed_at >= $1)
+                  AND ($2::timestamptz IS NULL OR observed_at <= $2)
+                  AND nullif(trim(value ->> 'province'), '') IS NOT NULL
+                GROUP BY value ->> 'province'
+                ORDER BY event_count DESC, province ASC
+                """,
+                observed_from, observed_to,
             )
         return [dict(row) for row in rows]
