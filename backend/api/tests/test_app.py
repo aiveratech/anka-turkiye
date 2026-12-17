@@ -256,6 +256,11 @@ class ApiApplicationTests(unittest.TestCase):
         self.assertEqual(data["summary"]["avg_depth_km"], 8.0)
         self.assertEqual(data["timeline"][0]["date"], "2026-12-16")
         self.assertEqual(data["timeline"][0]["event_count"], 2)
+        self.assertEqual(
+            data["magnitude_distribution"],
+            [{"magnitude_band": "3–3.9", "event_count": 1},
+             {"magnitude_band": "4–4.9", "event_count": 1}],
+        )
         self.assertIn("risk tahmini değildir", response.json()["notice"])
 
     def test_province_detail_rejects_invalid_date_range(self):
