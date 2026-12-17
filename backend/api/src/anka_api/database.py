@@ -162,13 +162,14 @@ class ObservationRepository:
                     max(observed_at) AS latest_observed_at
                 FROM observations
                 WHERE measurement_type = 'earthquake'
-                  AND ($1::timestamptz IS NULL OR observed_at >= $1)
-                  AND ($2::timestamptz IS NULL OR observed_at <= $2)
+                  AND ($1::text IS NULL OR source_id = $1)
+                  AND ($2::timestamptz IS NULL OR observed_at >= $2)
+                  AND ($3::timestamptz IS NULL OR observed_at <= $3)
                   AND nullif(trim(value ->> 'province'), '') IS NOT NULL
                 GROUP BY value ->> 'province'
                 ORDER BY event_count DESC, province ASC
                 """,
-                observed_from, observed_to,
+                source_id, observed_from, observed_to,
             )
         return [dict(row) for row in rows]
 
@@ -178,6 +179,7 @@ class ObservationRepository:
         *,
         observed_from: datetime | None = None,
         observed_to: datetime | None = None,
+        source_id: str | None = None,
     ) -> list[dict[str, Any]]:
         """Aggregate stored earthquake observations into UTC calendar days."""
         async with self._pool.acquire() as connection:
