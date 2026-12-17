@@ -37,6 +37,8 @@ async function renderProvinceTrend(items){
  if(!selected.length){panel.innerHTML='<small>Günlük karşılaştırma için kayıt bulunamadı.</small>';return}
  panel.innerHTML='<small>Günlük il serileri yükleniyor…</small>';
  const params=new URLSearchParams({provinces:selected.map(row=>row.name).join(',')});
+ const locationQuery=$('province').value.trim();
+ if(locationQuery)params.set('location_query',locationQuery);
  const period=$('period').value;
  if(period!=='all')params.set('observed_from',new Date(Date.now()-Number(period)*3600000).toISOString());
  for(const [id,param] of [['minMag','min_magnitude'],['maxMag','max_magnitude'],['minDepth','min_depth_km'],['maxDepth','max_depth_km']]){const value=$(id).value;if(value!=='')params.set(param,value)}
