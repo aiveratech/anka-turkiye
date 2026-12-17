@@ -191,7 +191,7 @@ class ApiApplicationTests(unittest.TestCase):
             "value": {"magnitude": 5.0, "depth_km": 4, "province": "Ankara"},
             "longitude": 36.03, "latitude": 39.03,
         })
-        response = self.client.get("/analytics/earthquakes/density?grid_size=0.1")
+        response = self.client.get("/analytics/earthquakes/density?grid_size_m=10000")
         self.assertEqual(response.status_code, 200)
         body = response.json()
         self.assertEqual(body["count"], 1)
@@ -200,7 +200,7 @@ class ApiApplicationTests(unittest.TestCase):
         self.assertIn("tahmin haritası değildir", body["notice"])
 
     def test_earthquake_density_rejects_invalid_grid_size(self):
-        response = self.client.get("/analytics/earthquakes/density?grid_size=1")
+        response = self.client.get("/analytics/earthquakes/density?grid_size_m=1")
         self.assertEqual(response.status_code, 422)
 
     def test_province_analytics(self):
