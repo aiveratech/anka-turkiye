@@ -276,34 +276,6 @@ class ObservationRepository:
                 WHERE measurement_type = 'earthquake'
                   AND lower(trim(value ->> 'province')) = ANY($1::text[])
                   AND value ->> 'magnitude' ~ '^-?[0-9]+([.][0-9]+)?
-                  AND ($2::timestamptz IS NULL OR observed_at >= $2)
-                  AND ($3::timestamptz IS NULL OR observed_at <= $3)
-                  AND ($4::float8 IS NULL OR (
-                    value ->> 'magnitude' ~ '^-?[0-9]+([.][0-9]+)?$'
-                    AND (value ->> 'magnitude')::float8 >= $4
-                  ))
-                  AND ($5::float8 IS NULL OR (
-                    value ->> 'magnitude' ~ '^-?[0-9]+([.][0-9]+)?$'
-                    AND (value ->> 'magnitude')::float8 <= $5
-                  ))
-                  AND ($6::float8 IS NULL OR value ->> 'depth_km' IS NULL OR (
-                    value ->> 'depth_km' ~ '^-?[0-9]+([.][0-9]+)?$'
-                    AND (value ->> 'depth_km')::float8 >= $6
-                  ))
-                  AND ($7::float8 IS NULL OR value ->> 'depth_km' IS NULL OR (
-                    value ->> 'depth_km' ~ '^-?[0-9]+([.][0-9]+)?$'
-                    AND (value ->> 'depth_km')::float8 <= $7
-                  ))
-                  AND ($8::text IS NULL OR concat_ws(' ',
-                    value ->> 'province', value ->> 'district', value ->> 'location'
-                  ) ILIKE '%' || $8 || '%')
-                GROUP BY value ->> 'province', (observed_at AT TIME ZONE 'UTC')::date
-                ORDER BY (observed_at AT TIME ZONE 'UTC')::date ASC, province ASC
-                """,
-                [name.strip().lower() for name in provinces], observed_from, observed_to,
-                min_magnitude, max_magnitude, min_depth_km, max_depth_km, location_query,
-            )
-        return [dict(row) for row in rows]
 
 
     async def earthquake_daily_timeline(
