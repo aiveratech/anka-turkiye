@@ -8,19 +8,19 @@ ANKA; deprem, çevre, hava, su ve afet dayanıklılığı verilerini kaynakları
 
 ## Mevcut sürüm
 
-Depodaki `index.html`, `styles.css` ve `app.js` mobil uyumlu web prototipini içerir. Prototipte CesiumJS harita görünümü, idari sınır katmanı denemesi, AFAD deprem servisi denemesi ve modül panelleri bulunur.
+Depodaki `index.html`, `styles.css` ve `app.js` mobil uyumlu web prototipini içerir. Prototipte CesiumJS harita görünümü, geoBoundaries idari sınır katmanı ve ANKA Backend API üzerinden AFAD deprem gözlemlerini haritada ve olay listesinde gösteren ilk katman bulunur. Deprem katmanı API'nin AFAD senkronizasyon uç noktasını çağırır; API ile web istemcisi aynı origin'de değilse `window.ANKA_API_BASE_URL` yapılandırılmalıdır.
 
-**Üretim durumu:** Bu prototip henüz üretime hazır bir platform değildir. API, veritabanı, kullanıcı doğrulama, gerçek AI servisi ve otomatik testler tamamlanmamıştır. Dış veri servisleri için erişim, lisans ve yeniden kullanım koşulları doğrulanmadan canlı entegrasyon taahhüt edilmez. Veri alınamadığında arayüz bunu açıkça belirtmelidir.
+**Üretim durumu:** Bu prototip henüz üretime hazır bir platform değildir. API ve PostGIS için ilk kod iskeleti ile AFAD adapter'ı eklenmiştir; ancak canlı sunucuya dağıtım, gerçek veritabanı bağlantısı, kullanıcı doğrulama, gerçek AI servisi ve otomatik test doğrulaması tamamlanmamıştır. Dış veri servisleri için erişim, lisans ve yeniden kullanım koşulları doğrulanmadan canlı entegrasyon taahhüt edilmez. Veri alınamadığında arayüz bunu açıkça belirtmelidir.
 
 ## Çalıştırma
 
-Python 3 ile depo kökünde:
+Statik arayüzü sunmak için depo kökünde:
 
 ```bash
 python -m http.server 8000
 ```
 
-Ardından [http://localhost:8000](http://localhost:8000) adresini açın. Bu yöntem yalnızca statik prototipi sunar; backend başlatmaz.
+Backend ve AFAD katmanını çalıştırmak için ayrıca [Backend API rehberini](backend/api/README.md) izleyin. Web istemcisi varsayılan olarak aynı origin'deki `/sources/afad/earthquakes/sync` yolunu çağırır. API ayrı bir host'taysa `app.js` yüklenmeden önce `window.ANKA_API_BASE_URL` tanımlanmalıdır. Statik sunucu tek başına AFAD katmanını çalıştırmaz.
 
 ## Ürün modülleri
 
