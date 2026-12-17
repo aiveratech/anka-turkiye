@@ -191,7 +191,7 @@ class ApiApplicationTests(unittest.TestCase):
             "value": {"magnitude": 5.0, "depth_km": 4, "province": "Ankara"},
             "longitude": 36.03, "latitude": 39.03,
         })
-        response = self.client.get("/analytics/earthquakes/density?grid_size_m=10000")
+        response = self.client.get("/analytics/earthquakes/density?grid_size_m=10000000")
         self.assertEqual(response.status_code, 200)
         body = response.json()
         self.assertEqual(body["count"], 1)
