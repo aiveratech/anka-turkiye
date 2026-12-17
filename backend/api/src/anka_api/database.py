@@ -185,7 +185,8 @@ class ObservationRepository:
             summary = await connection.fetchrow(
                 """
                 SELECT count(*)::bigint AS event_count,
-                    max(CASE WHEN value ->> 'magnitude' ~ '^-?[0-9]+([.][0-9]+)?        self,
+                    max(CASE
+                        WHEN value ->> 'magnitude' ~ '^-?[0-9]+([.][0-9]+)?        self,
         *,
         observed_from: datetime | None = None,
         observed_to: datetime | None = None,
@@ -287,8 +288,10 @@ class ObservationRepository:
             )
         return [dict(row) for row in rows]
 
-                        THEN (value ->> 'magnitude')::double precision END) AS max_magnitude,
-                    avg(CASE WHEN value ->> 'depth_km' ~ '^-?[0-9]+([.][0-9]+)?        self,
+                        THEN (value ->> 'magnitude')::double precision
+                    END) AS max_magnitude,
+                    avg(CASE
+                        WHEN value ->> 'depth_km' ~ '^-?[0-9]+([.][0-9]+)?        self,
         *,
         observed_from: datetime | None = None,
         observed_to: datetime | None = None,
@@ -390,20 +393,23 @@ class ObservationRepository:
             )
         return [dict(row) for row in rows]
 
-                        THEN (value ->> 'depth_km')::double precision END) AS avg_depth_km,
+                        THEN (value ->> 'depth_km')::double precision
+                    END) AS avg_depth_km,
                     max(observed_at) AS latest_observed_at
                 FROM observations
                 WHERE measurement_type = 'earthquake'
                   AND lower(trim(value ->> 'province')) = lower(trim($1))
                   AND ($2::timestamptz IS NULL OR observed_at >= $2)
                   AND ($3::timestamptz IS NULL OR observed_at <= $3)
-                """, province, observed_from, observed_to,
+                """,
+                province, observed_from, observed_to,
             )
             timeline = await connection.fetch(
                 """
                 SELECT (observed_at AT TIME ZONE 'UTC')::date::text AS date,
                        count(*)::bigint AS event_count,
-                       max(CASE WHEN value ->> 'magnitude' ~ '^-?[0-9]+([.][0-9]+)?        self,
+                       max(CASE
+                           WHEN value ->> 'magnitude' ~ '^-?[0-9]+([.][0-9]+)?        self,
         *,
         observed_from: datetime | None = None,
         observed_to: datetime | None = None,
@@ -505,7 +511,8 @@ class ObservationRepository:
             )
         return [dict(row) for row in rows]
 
-                           THEN (value ->> 'magnitude')::double precision END) AS max_magnitude
+                           THEN (value ->> 'magnitude')::double precision
+                       END) AS max_magnitude
                 FROM observations
                 WHERE measurement_type = 'earthquake'
                   AND lower(trim(value ->> 'province')) = lower(trim($1))
@@ -513,7 +520,8 @@ class ObservationRepository:
                   AND ($3::timestamptz IS NULL OR observed_at <= $3)
                 GROUP BY (observed_at AT TIME ZONE 'UTC')::date
                 ORDER BY (observed_at AT TIME ZONE 'UTC')::date ASC
-                """, province, observed_from, observed_to,
+                """,
+                province, observed_from, observed_to,
             )
         return {"summary": dict(summary), "timeline": [dict(row) for row in timeline]}
 
