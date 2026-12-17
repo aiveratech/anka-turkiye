@@ -199,6 +199,35 @@ class ApiApplicationTests(unittest.TestCase):
         self.assertEqual(body["data"][0]["max_magnitude"], 4.1)
         self.assertIn("tahmin haritası değildir", body["notice"])
 
+    def test_earthquake_density_respects_location_magnitude_and_depth_filters(self):
+        afad = self.source()
+        afad["source_id"] = "afad-earthquake"
+        for record_id, province, magnitude, depth in (
+            ("density-sivas-low", "Sivas", 3.2, 12),
+            ("density-sivas-match", "Sivas", 4.2, 8),
+            ("density-ankara", "Ankara", 5.0, 6),
+        ):
+            self.client.post("/observations", json={
+                "source": afad, "record_id": record_id,
+                "observed_at": "2026-12-17T10:00:00Z",
+                "measurement_type": "earthquake",
+                "value": {"magnitude": magnitude, "depth_km": depth, "province": province},
+                "longitude": 36.01, "latitude": 39.01,
+            })
+        response = self.client.get(
+            "/analytics/earthquakes/density?location_query=Sivas&min_magnitude=4"
+            "&max_magnitude=4.5&min_depth_km=5&max_depth_km=10"
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()["data"][0]["event_count"], 1)
+        self.assertEqual(response.json()["data"][0]["max_magnitude"], 4.2)
+
+    def test_earthquake_density_rejects_inverted_filter_ranges(self):
+        response = self.client.get(
+            "/analytics/earthquakes/density?min_magnitude=5&max_magnitude=4"
+        )
+        self.assertEqual(response.status_code, 422)
+
     def test_earthquake_density_rejects_invalid_grid_size(self):
         response = self.client.get("/analytics/earthquakes/density?grid_size_m=1")
         self.assertEqual(response.status_code, 422)
