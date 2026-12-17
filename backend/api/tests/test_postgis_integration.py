@@ -135,6 +135,38 @@ class PostGisRepositoryTests(unittest.IsolatedAsyncioTestCase):
         )
 
 
+    async def test_province_daily_comparison_combines_location_magnitude_and_depth_filters(self):
+        observed_at = datetime(2026, 12, 17, 10, 0, tzinfo=timezone.utc)
+        await self._insert(
+            "trend-match", observed_at, "Sivas", 4.2, 8.0, district="Merkez"
+        )
+        await self._insert(
+            "trend-low-mag", observed_at, "Sivas", 3.2, 8.0, district="Merkez"
+        )
+        await self._insert(
+            "trend-deep", observed_at, "Sivas", 4.3, 18.0, district="Merkez"
+        )
+        await self._insert(
+            "trend-other-district", observed_at, "Sivas", 4.2, 8.0, district="Gürün"
+        )
+
+        rows = await self.repository.earthquake_province_daily_comparison(
+            ["Sivas"],
+            observed_from=datetime(2026, 12, 17, 0, 0, tzinfo=timezone.utc),
+            observed_to=datetime(2026, 12, 17, 23, 59, tzinfo=timezone.utc),
+            min_magnitude=4.0,
+            max_magnitude=4.5,
+            min_depth_km=5.0,
+            max_depth_km=10.0,
+            location_query="Merkez",
+        )
+
+        self.assertEqual(
+            rows,
+            [{"province": "Sivas", "date": "2026-12-17", "event_count": 1}],
+        )
+
+
 
 if __name__ == "__main__":
     unittest.main()
