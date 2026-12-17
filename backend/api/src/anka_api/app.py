@@ -350,20 +350,34 @@ async def earthquake_province_comparison_timeline(
     provinces: str = Query(..., min_length=1, max_length=500, description="Comma-separated list of up to five province names"),
     observed_from: datetime | None = Query(default=None, description="Inclusive ISO-8601 timestamp with timezone"),
     observed_to: datetime | None = Query(default=None, description="Inclusive ISO-8601 timestamp with timezone"),
+    min_magnitude: float | None = Query(default=None, ge=0, le=10),
+    max_magnitude: float | None = Query(default=None, ge=0, le=10),
+    min_depth_km: float | None = Query(default=None, ge=0, le=1000),
+    max_depth_km: float | None = Query(default=None, ge=0, le=1000),
 ):
     _validate_date_range(observed_from, observed_to)
+    if min_magnitude is not None and max_magnitude is not None and min_magnitude > max_magnitude:
+        raise HTTPException(status_code=422, detail="min_magnitude must be <= max_magnitude")
+    if min_depth_km is not None and max_depth_km is not None and min_depth_km > max_depth_km:
+        raise HTTPException(status_code=422, detail="min_depth_km must be <= max_depth_km")
     province_names = list(dict.fromkeys(name.strip() for name in provinces.split(",") if name.strip()))
     if not province_names or len(province_names) > 5 or any(len(name) > 100 for name in province_names):
         raise HTTPException(status_code=422, detail="provinces must contain 1 to 5 valid province names")
     repository = getattr(request.app.state, "repository", None)
     if repository is not None:
         rows = await repository.earthquake_province_daily_comparison(
-            province_names, observed_from=observed_from, observed_to=observed_to
+            province_names, observed_from=observed_from, observed_to=observed_to,
+            min_magnitude=min_magnitude, max_magnitude=max_magnitude,
+            min_depth_km=min_depth_km, max_depth_km=max_depth_km,
         )
     else:
         selected = {name.casefold() for name in province_names}
         grouped: dict[tuple[str, str], int] = {}
-        for item in _memory_earthquake_rows(observed_from=observed_from, observed_to=observed_to):
+        for item in _memory_earthquake_rows(
+            observed_from=observed_from, observed_to=observed_to,
+            min_magnitude=min_magnitude, max_magnitude=max_magnitude,
+            min_depth_km=min_depth_km, max_depth_km=max_depth_km,
+        ):
             value = item.get("value") if isinstance(item.get("value"), dict) else {}
             province = str(value.get("province", "")).strip()
             if province.casefold() not in selected:
