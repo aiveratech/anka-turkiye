@@ -1,0 +1,102 @@
+name: ANKA CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  python-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+      - name: Install project packages
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -e engines/data-engine
+          python -m pip install -e data-sources/afad
+          python -m pip install -e "backend/api[test]"
+      - name: Test data engine
+        run: python -m unittest discover -s engines/data-engine/tests -v
+      - name: Test AFAD adapter
+        run: python -m unittest discover -s data-sources/afad/tests -v
+      - name: Test backend API
+        run: python -m unittest discover -s backend/api/tests -v
+
+  postgis-integration:
+    runs-on: ubuntu-latest
+    services:
+      postgis:
+        image: postgis/postgis:16-3.4
+        env:
+          POSTGRES_DB: anka
+          POSTGRES_USER: anka
+          POSTGRES_PASSWORD: anka-ci-password
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U anka -d anka"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Apply PostGIS migrations
+        env:
+          PGPASSWORD: anka-ci-password
+        run: |
+          psql -h localhost -U anka -d anka -v ON_ERROR_STOP=1 -f database/migrations/001_initial_postgis.sql
+          psql -h localhost -U anka -d anka -v ON_ERROR_STOP=1 -f database/migrations/002_earthquake_query_indexes.sql
+      - name: Verify unique source record and province aggregation
+        env:
+          PGPASSWORD: anka-ci-password
+        run: |
+          psql -h localhost -U anka -d anka -v ON_ERROR_STOP=1 <<'SQL'
+          INSERT INTO data_sources (source_id, display_name, license_ref, attribution)
+          VALUES ('afad-earthquake', 'AFAD Earthquakes', 'terms-pending-review', 'AFAD')
+          ON CONFLICT (source_id) DO NOTHING;
+
+          INSERT INTO observations
+            (source_id, source_record_id, observed_at, measurement_type, value, location, quality, license_ref)
+          VALUES
+            ('afad-earthquake', 'ci-event-1', '2026-12-17T10:00:00Z', 'earthquake',
+             '{"magnitude": 4.2, "depth_km": 8, "province": "Sivas"}',
+             ST_SetSRID(ST_MakePoint(37.0, 39.7), 4326)::geography, 'unverified', 'terms-pending-review')
+          ON CONFLICT (source_id, source_record_id) WHERE source_record_id IS NOT NULL
+          DO UPDATE SET value = EXCLUDED.value;
+
+          INSERT INTO observations
+            (source_id, source_record_id, observed_at, measurement_type, value, location, quality, license_ref)
+          VALUES
+            ('afad-earthquake', 'ci-event-1', '2026-12-17T10:00:00Z', 'earthquake',
+             '{"magnitude": 4.5, "depth_km": 10, "province": "Sivas"}',
+             ST_SetSRID(ST_MakePoint(37.0, 39.7), 4326)::geography, 'unverified', 'terms-pending-review')
+          ON CONFLICT (source_id, source_record_id) WHERE source_record_id IS NOT NULL
+          DO UPDATE SET value = EXCLUDED.value;
+
+          DO $$
+          BEGIN
+            IF (SELECT count(*) FROM observations WHERE source_id = 'afad-earthquake' AND source_record_id = 'ci-event-1') <> 1 THEN
+              RAISE EXCEPTION 'duplicate source record was inserted';
+            END IF;
+            IF (SELECT value ->> 'magnitude' FROM observations WHERE source_id = 'afad-earthquake' AND source_record_id = 'ci-event-1') <> '4.5' THEN
+              RAISE EXCEPTION 'upsert did not update the existing observation';
+            END IF;
+            IF (SELECT count(*) FROM (
+              SELECT value ->> 'province'
+              FROM observations
+              WHERE measurement_type = 'earthquake' AND value ->> 'province' = 'Sivas'
+              GROUP BY value ->> 'province'
+            ) province_summary) <> 1 THEN
+              RAISE EXCEPTION 'province aggregation failed';
+            END IF;
+          END $$;
+          SQL
