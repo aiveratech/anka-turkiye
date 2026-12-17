@@ -99,3 +99,50 @@ ANKA; silahlandırma, hedef seçimi, saldırı planlama, otonom hedefe yönelme/
 ## 8. Şu anki durum
 
 Depodaki `index.html`, `styles.css` ve `app.js` ilk web prototipidir. CesiumJS ve AFAD bağlantısı prototipte denenmektedir; uçtan uca güvenilir üretim entegrasyonu olarak kabul edilmez. API, veritabanı, gerçek AI servisi, kimlik sistemi ve otomatik test altyapısı henüz kurulmamıştır.
+
+
+## 9. Repository workspace layout
+
+The repository is organized by deployable applications, shared engines, product modules, and platform services:
+
+```text
+anka-turkiye/
+├── apps/
+│   ├── web/
+│   ├── android/
+│   └── windows/
+├── engines/
+│   ├── geo-engine/
+│   ├── data-engine/
+│   ├── ai-engine/
+│   ├── time-engine/
+│   └── trust-engine/
+├── modules/
+│   ├── global-eye/
+│   ├── earth-watch/
+│   ├── life-finder/
+│   ├── disaster-rescue/
+│   ├── cyber-watch/
+│   ├── maritime-watch/
+│   ├── sky-watch/
+│   ├── infra-watch/
+│   ├── world-pulse/
+│   └── predictive-ai/
+├── backend/
+├── database/
+├── data-sources/
+├── infrastructure/
+├── tests/
+├── docs/
+└── .github/workflows/
+```
+
+### Module boundaries and safety
+
+- **Global Eye:** public/authorized geospatial overview; no covert surveillance or individual tracking.
+- **Life Finder:** only authorized, human-supervised disaster assistance workflows with a lawful basis, strict access controls and audit logs. No face recognition, mass identification, device tracking or covert location discovery.
+- **Cyber Watch:** defensive visibility for owned or explicitly authorized systems only; no unauthorized access, exploitation or attack automation.
+- **Disaster Rescue:** aggregated hazard and resource coordination support; humans retain operational control.
+- **Predictive AI:** explainable, uncertainty-aware risk estimates; never presents forecasts as facts or optimizes targeting/attacks.
+
+Directories are scaffolding, not claims that these applications or services are implemented. Each module must add its own requirements, data contract, source/licensing review, tests and threat model before implementation.
