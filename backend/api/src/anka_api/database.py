@@ -139,6 +139,103 @@ class ObservationRepository:
         return dict(row)
 
 
+    async def earthquake_daily_timeline(
+        self,
+        *,
+        observed_from: datetime | None = None,
+        observed_to: datetime | None = None,
+    ) -> list[dict[str, Any]]:
+        """Aggregate stored earthquake observations into UTC calendar days."""
+        async with self._pool.acquire() as connection:
+            rows = await connection.fetch(
+                """
+                SELECT
+                    (observed_at AT TIME ZONE 'UTC')::date::text AS date,
+                    count(*)::bigint AS event_count,
+                    max(CASE
+                        WHEN value ->> 'magnitude' ~ '^-?[0-9]+([.][0-9]+)?
+        self,
+        *,
+        observed_from: datetime | None = None,
+        observed_to: datetime | None = None,
+    ) -> list[dict[str, Any]]:
+        async with self._pool.acquire() as connection:
+            rows = await connection.fetch(
+                """
+                SELECT
+                    value ->> 'province' AS province,
+                    count(*)::bigint AS event_count,
+                    max(CASE
+                        WHEN value ->> 'magnitude' ~ '^-?[0-9]+([.][0-9]+)?$'
+                        THEN (value ->> 'magnitude')::double precision
+                    END) AS max_magnitude,
+                    avg(CASE
+                        WHEN value ->> 'depth_km' ~ '^-?[0-9]+([.][0-9]+)?$'
+                        THEN (value ->> 'depth_km')::double precision
+                    END) AS avg_depth_km,
+                    max(observed_at) AS latest_observed_at
+                FROM observations
+                WHERE measurement_type = 'earthquake'
+                  AND ($1::timestamptz IS NULL OR observed_at >= $1)
+                  AND ($2::timestamptz IS NULL OR observed_at <= $2)
+                  AND nullif(trim(value ->> 'province'), '') IS NOT NULL
+                GROUP BY value ->> 'province'
+                ORDER BY event_count DESC, province ASC
+                """,
+                observed_from, observed_to,
+            )
+        return [dict(row) for row in rows]
+
+                        THEN (value ->> 'magnitude')::double precision
+                    END) AS max_magnitude,
+                    avg(CASE
+                        WHEN value ->> 'depth_km' ~ '^-?[0-9]+([.][0-9]+)?
+        self,
+        *,
+        observed_from: datetime | None = None,
+        observed_to: datetime | None = None,
+    ) -> list[dict[str, Any]]:
+        async with self._pool.acquire() as connection:
+            rows = await connection.fetch(
+                """
+                SELECT
+                    value ->> 'province' AS province,
+                    count(*)::bigint AS event_count,
+                    max(CASE
+                        WHEN value ->> 'magnitude' ~ '^-?[0-9]+([.][0-9]+)?$'
+                        THEN (value ->> 'magnitude')::double precision
+                    END) AS max_magnitude,
+                    avg(CASE
+                        WHEN value ->> 'depth_km' ~ '^-?[0-9]+([.][0-9]+)?$'
+                        THEN (value ->> 'depth_km')::double precision
+                    END) AS avg_depth_km,
+                    max(observed_at) AS latest_observed_at
+                FROM observations
+                WHERE measurement_type = 'earthquake'
+                  AND ($1::timestamptz IS NULL OR observed_at >= $1)
+                  AND ($2::timestamptz IS NULL OR observed_at <= $2)
+                  AND nullif(trim(value ->> 'province'), '') IS NOT NULL
+                GROUP BY value ->> 'province'
+                ORDER BY event_count DESC, province ASC
+                """,
+                observed_from, observed_to,
+            )
+        return [dict(row) for row in rows]
+
+                        THEN (value ->> 'depth_km')::double precision
+                    END) AS avg_depth_km
+                FROM observations
+                WHERE measurement_type = 'earthquake'
+                  AND ($1::timestamptz IS NULL OR observed_at >= $1)
+                  AND ($2::timestamptz IS NULL OR observed_at <= $2)
+                GROUP BY (observed_at AT TIME ZONE 'UTC')::date
+                ORDER BY (observed_at AT TIME ZONE 'UTC')::date ASC
+                """,
+                observed_from, observed_to,
+            )
+        return [dict(row) for row in rows]
+
+
     async def earthquake_province_summary(
         self,
         *,
