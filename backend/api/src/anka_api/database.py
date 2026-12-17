@@ -206,3 +206,47 @@ class ObservationRepository:
                 source_id, observed_from, observed_to,
             )
         return [dict(row) for row in rows]
+
+
+    async def earthquake_spatial_density(
+        self,
+        *,
+        source_id: str | None = None,
+        observed_from: datetime | None = None,
+        observed_to: datetime | None = None,
+        grid_size: float = 0.1,
+    ) -> list[dict[str, Any]]:
+        """Aggregate stored earthquake points into snapped WGS84 grid cells."""
+        async with self._pool.acquire() as connection:
+            rows = await connection.fetch(
+                """
+                WITH cells AS (
+                    SELECT
+                        ST_SnapToGrid(location::geometry, $4) AS cell,
+                        value
+                    FROM observations
+                    WHERE measurement_type = 'earthquake'
+                      AND location IS NOT NULL
+                      AND ($1::text IS NULL OR source_id = $1)
+                      AND ($2::timestamptz IS NULL OR observed_at >= $2)
+                      AND ($3::timestamptz IS NULL OR observed_at <= $3)
+                )
+                SELECT
+                    ST_X(cell) AS longitude,
+                    ST_Y(cell) AS latitude,
+                    count(*)::bigint AS event_count,
+                    max(CASE
+                        WHEN value ->> 'magnitude' ~ '^-?[0-9]+([.][0-9]+)?$'
+                        THEN (value ->> 'magnitude')::double precision
+                    END) AS max_magnitude,
+                    avg(CASE
+                        WHEN value ->> 'depth_km' ~ '^-?[0-9]+([.][0-9]+)?$'
+                        THEN (value ->> 'depth_km')::double precision
+                    END) AS avg_depth_km
+                FROM cells
+                GROUP BY cell
+                ORDER BY event_count DESC, latitude, longitude
+                """,
+                source_id, observed_from, observed_to, grid_size,
+            )
+        return [dict(row) for row in rows]
