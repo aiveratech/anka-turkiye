@@ -5,6 +5,7 @@ Run with DATABASE_URL set after applying migrations 001 and 002.
 
 from __future__ import annotations
 
+import json
 import os
 import unittest
 from datetime import datetime, timezone
@@ -70,7 +71,10 @@ class PostGisRepositoryTests(unittest.IsolatedAsyncioTestCase):
             limit=20,
         )
         self.assertEqual(len(rows), 1)
-        self.assertEqual(rows[0]["value"]["magnitude"], 4.5)
+        row_value = rows[0]["value"]
+        if isinstance(row_value, str):
+            row_value = json.loads(row_value)
+        self.assertEqual(row_value["magnitude"], 4.5)
 
         summary = await self.repository.earthquake_province_summary(
             observed_from=datetime(2026, 12, 17, 0, 0, tzinfo=timezone.utc),
