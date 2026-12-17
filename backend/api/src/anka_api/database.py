@@ -216,13 +216,13 @@ class ObservationRepository:
         observed_to: datetime | None = None,
         grid_size: float = 0.1,
     ) -> list[dict[str, Any]]:
-        """Aggregate stored earthquake points into snapped WGS84 grid cells."""
+        """Aggregate stored earthquake points into equal-area metric grid cells (EPSG:6933)."""
         async with self._pool.acquire() as connection:
             rows = await connection.fetch(
                 """
                 WITH cells AS (
                     SELECT
-                        ST_SnapToGrid(location::geometry, $4) AS cell,
+                        ST_SnapToGrid(ST_Transform(location::geometry, 6933), $4) AS cell,
                         value
                     FROM observations
                     WHERE measurement_type = 'earthquake'
@@ -232,8 +232,8 @@ class ObservationRepository:
                       AND ($3::timestamptz IS NULL OR observed_at <= $3)
                 )
                 SELECT
-                    ST_X(cell) AS longitude,
-                    ST_Y(cell) AS latitude,
+                    ST_X(ST_Transform(ST_Centroid(cell), 4326)) AS longitude,
+                    ST_Y(ST_Transform(ST_Centroid(cell), 4326)) AS latitude,
                     count(*)::bigint AS event_count,
                     max(CASE
                         WHEN value ->> 'magnitude' ~ '^-?[0-9]+([.][0-9]+)?$'
