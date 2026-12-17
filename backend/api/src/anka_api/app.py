@@ -333,15 +333,15 @@ async def earthquake_spatial_density(
     source_id: str | None = Query(default="afad-earthquake", min_length=1, max_length=128),
     observed_from: datetime | None = Query(default=None, description="Inclusive ISO-8601 timestamp with timezone"),
     observed_to: datetime | None = Query(default=None, description="Inclusive ISO-8601 timestamp with timezone"),
-    grid_size: float = Query(default=0.1, ge=0.02, le=0.5),
+    grid_size_m: float = Query(default=10000, ge=2000, le=50000),
 ):
-    """Aggregate stored earthquake coordinates into display-only density cells."""
+    """Aggregate stored earthquake coordinates into display-only equal-area metric density cells."""
     _validate_date_range(observed_from, observed_to)
     repository = getattr(request.app.state, "repository", None)
     if repository is not None:
         rows = await repository.earthquake_spatial_density(
             source_id=source_id, observed_from=observed_from,
-            observed_to=observed_to, grid_size=grid_size,
+            observed_to=observed_to, grid_size=grid_size_m,
         )
     else:
         cells: dict[tuple[float, float], list[dict]] = {}
@@ -358,8 +358,21 @@ async def earthquake_spatial_density(
                 continue
             if not (-180 <= longitude <= 180 and -90 <= latitude <= 90):
                 continue
-            key = (round(round(longitude / grid_size) * grid_size, 6),
-                   round(round(latitude / grid_size) * grid_size, 6))
+            # EPSG:6933 Lambert Cylindrical Equal-Area projection (standard parallel 30°).
+            # This keeps cell dimensions in meters consistent across Turkey.
+            import math
+            earth_radius = 6378137.0
+            standard_parallel_cos = math.cos(math.radians(30.0))
+            x = earth_radius * math.radians(longitude)
+            y = earth_radius * math.sin(math.radians(latitude)) / standard_parallel_cos
+            snapped_x = round(x / grid_size_m) * grid_size_m
+            snapped_y = round(y / grid_size_m) * grid_size_m
+            cell_longitude = math.degrees(snapped_x / earth_radius)
+            sine_latitude = snapped_y * standard_parallel_cos / earth_radius
+            if not -1 <= sine_latitude <= 1:
+                continue
+            cell_latitude = math.degrees(math.asin(sine_latitude))
+            key = (round(cell_longitude, 6), round(cell_latitude, 6))
             cells.setdefault(key, []).append(item)
         rows = []
         for (longitude, latitude), events in cells.items():
@@ -383,10 +396,10 @@ async def earthquake_spatial_density(
         rows.sort(key=lambda row: (-row["event_count"], row["latitude"], row["longitude"]))
     return {
         "data": rows, "count": len(rows),
-        "grid_size_degrees": grid_size,
+        "grid_size_meters": grid_size_m, "projection": "EPSG:6933",
         "source_id": source_id,
         "request_id": request.state.request_id,
-        "notice": "Yoğunluk hücreleri yalnızca ANKA'da saklanan, koordinatı bulunan deprem kayıtlarının sayımını gösterir; tehlike veya tahmin haritası değildir.",
+        "notice": "Yoğunluk hücreleri EPSG:6933 eş-alanlı projeksiyonda metre cinsinden gruplanır ve yalnızca ANKA'da saklanan koordinatlı deprem kayıtlarını gösterir; tehlike veya tahmin haritası değildir.",
     }
 
 
