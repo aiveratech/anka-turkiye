@@ -404,6 +404,70 @@ class ApiApplicationTests(unittest.TestCase):
         self.assertEqual(body["data"][0]["geometry"]["coordinates"], [37.02, 39.75])
 
 
+    def modis_geojson(self, mask_value=7):
+        return {
+            "type": "FeatureCollection",
+            "metadata": {
+                "product": "MOD35_L2",
+                "grid": "native-modis-5km-swath",
+                "reprojected": False,
+                "granule_id": "MOD35_L2.A2026352.0830.061.2026352123456",
+                "acquisition_date": "2026-12-18",
+                "acquisition_time_utc": "08:30",
+                "sampling": "center-1km-pixel-3x3-per-5km-cell",
+                "quality_status": "raw-source-values-not-independent-validation",
+            },
+            "features": [{
+                "type": "Feature",
+                "geometry": {"type": "Point", "coordinates": [36.0, 39.0]},
+                "properties": {
+                    "cloud_mask_byte0": mask_value,
+                    "swath_row": 0,
+                    "swath_column": 0,
+                    "source_file": "MOD35_L2.A2026352.0830.061.2026352123456.hdf",
+                },
+            }],
+        }
+
+    def test_modis_geojson_ingestion_is_source_attributed_and_idempotent(self):
+        payload = self.modis_geojson()
+        first = self.client.post("/sources/modis/mod35-l2/ingest", json=payload)
+        self.assertEqual(first.status_code, 202)
+        body = first.json()["data"]
+        self.assertEqual(body["source_id"], "nasa-modis-mod35-l2")
+        self.assertEqual(body["received_count"], 1)
+        self.assertEqual(body["quality"], "unverified")
+        self.assertEqual(len(_observations), 1)
+        self.assertEqual(_observations[0]["value"]["cloud_mask_byte0"], 7)
+        self.assertEqual(_observations[0]["source_record_id"], payload["metadata"]["granule_id"] + ":0:0")
+
+        second = self.client.post("/sources/modis/mod35-l2/ingest", json=payload)
+        self.assertEqual(second.status_code, 202)
+        self.assertEqual(len(_observations), 1)
+
+    def test_modis_geojson_ingestion_rejects_invalid_cloud_mask_byte(self):
+        response = self.client.post(
+            "/sources/modis/mod35-l2/ingest",
+            json=self.modis_geojson(mask_value=256),
+        )
+        self.assertEqual(response.status_code, 422)
+        self.assertEqual(len(_observations), 0)
+
+    def test_modis_geojson_ingestion_rejects_wrong_product_and_large_granules(self):
+        wrong_product = self.modis_geojson()
+        wrong_product["metadata"]["product"] = "MOD06_L2"
+        self.assertEqual(
+            self.client.post("/sources/modis/mod35-l2/ingest", json=wrong_product).status_code,
+            422,
+        )
+        oversized = self.modis_geojson()
+        oversized["features"] = oversized["features"] * 5001
+        self.assertEqual(
+            self.client.post("/sources/modis/mod35-l2/ingest", json=oversized).status_code,
+            413,
+        )
+        self.assertEqual(len(_observations), 0)
+
     def test_fusion_endpoint_links_nearby_cross_source_observations(self):
         first_source = self.source()
         first_source["source_id"] = "afad-earthquake"
