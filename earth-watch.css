@@ -90,3 +90,8 @@
 
 .modis-filters .modis-check{display:flex;flex-direction:row;align-items:center;gap:6px;padding:7px 9px;border:1px solid #dce6ee;border-radius:6px;background:#f7fbfd;color:#29445e}
 .modis-filters .modis-check input{width:auto;margin:0;accent-color:#087f98}
+
+/* MODIS granule inventory */
+.modis-granule-control{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:0 15px 10px;font-size:9px;color:#71849a;font-weight:700}
+.modis-granule-control select{min-width:190px;max-width:100%;border:1px solid #dce6ee;border-radius:6px;padding:7px;color:#29445e;background:#fff;font:9px Inter}
+#modisGranuleCount{color:#087f98}
