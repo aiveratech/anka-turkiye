@@ -40,6 +40,12 @@ def read_cloud_mask_byte0(file_path: str | Path, dataset_name: str = "Cloud_Mask
             raise ModisHdfError("Unexpected Cloud_Mask SDS dimensions")
         values = dataset.get()
         rows, columns = dimensions[1], dimensions[2]
+        try:
+            actual_shape = (len(values), len(values[0]), len(values[0][0]))
+        except (TypeError, IndexError, KeyError) as exc:
+            raise ModisHdfError("Cloud_Mask data does not match its declared dimensions") from exc
+        if actual_shape != tuple(dimensions):
+            raise ModisHdfError("Cloud_Mask data does not match its declared dimensions")
         byte0 = []
         for row in range(rows):
             output_row = []
@@ -92,8 +98,16 @@ def read_geolocation_5km(file_path: str | Path) -> dict[str, Any]:
                 dimensions = info[2] if len(info) > 2 else None
                 if not isinstance(dimensions, (tuple, list)) or len(dimensions) != 2:
                     raise ModisHdfError(f"{name} SDS must be a two-dimensional 5-km grid")
+                if dimensions[0] <= 0 or dimensions[1] <= 0:
+                    raise ModisHdfError(f"{name} SDS dimensions must be positive")
                 values = dataset.get()
                 rows, columns = dimensions
+                try:
+                    actual_shape = (len(values), len(values[0]), len(values[0][0]))
+                except (TypeError, IndexError, KeyError) as exc:
+                    raise ModisHdfError(f"{name} data does not match its declared dimensions") from exc
+                if actual_shape != (rows, columns):
+                    raise ModisHdfError(f"{name} data does not match its declared dimensions")
                 grid = []
                 for row in range(rows):
                     output_row = []
