@@ -239,3 +239,48 @@ def build_geolocation_geojson(
         },
         "features": features,
     }
+
+
+def convert_hdf4_to_geojson(input_path: str | Path, output_path: str | Path) -> dict[str, Any]:
+    """Convert a MOD35_L2 HDF4 granule into native 5-km GeoJSON sample points."""
+    import json
+
+    source = Path(input_path)
+    destination = Path(output_path)
+    if source.resolve() == destination.resolve():
+        raise ModisHdfError("Output path must differ from the source HDF4 file")
+    mask = read_cloud_mask_byte0(source)
+    geolocation = read_geolocation_5km(source)
+    sampled = sample_cloud_mask_centers(
+        mask["byte0"], geolocation["rows"], geolocation["columns"]
+    )
+    geojson = build_geolocation_geojson(
+        sampled["byte0"], geolocation["latitude"], geolocation["longitude"], source.name
+    )
+    geojson["metadata"].update({
+        "product": "MOD35_L2",
+        "sensor": "Terra MODIS",
+        "source_file": source.name,
+        "source_dataset": "Cloud_Mask",
+        "cloud_mask_byte_index": 0,
+        "sampling": sampled["sampling"],
+        "grid_resolution_km_at_nadir": 5,
+        "reprojected": False,
+        "gibs_aligned": False,
+        "quality_status": "raw-source-values-not-independent-validation",
+        "trailing_across_swath_pixels_dropped": sampled["trailing_across_swath_pixels_dropped"],
+    })
+    destination.parent.mkdir(parents=True, exist_ok=True)
+    temporary = destination.with_name(destination.name + ".tmp")
+    try:
+        temporary.write_text(json.dumps(geojson, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
+        temporary.replace(destination)
+    except Exception:
+        temporary.unlink(missing_ok=True)
+        raise
+    return {
+        "valid": True,
+        "output_file": str(destination),
+        "feature_count": geojson["metadata"]["feature_count"],
+        "metadata": geojson["metadata"],
+    }
