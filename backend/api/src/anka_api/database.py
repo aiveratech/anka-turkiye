@@ -106,6 +106,98 @@ class ObservationRepository:
             )
         return dict(row)
 
+    async def ingest_source_granule(
+        self,
+        source: dict[str, Any],
+        granule: dict[str, Any],
+        observations: list[dict[str, Any]],
+    ) -> int:
+        """Atomically persist a granule manifest and its observations.
+
+        A granule identity is immutable: a repeated identity may refresh derived
+        metadata only when the original source checksum matches.
+        """
+        async with self._pool.acquire() as connection:
+            async with connection.transaction():
+                await connection.execute(
+                    """
+                    INSERT INTO data_sources
+                        (source_id, display_name, license_ref, attribution, terms_url)
+                    VALUES ($1, $2, $3, $4, $5)
+                    ON CONFLICT (source_id) DO UPDATE SET
+                        display_name = EXCLUDED.display_name,
+                        license_ref = EXCLUDED.license_ref,
+                        attribution = EXCLUDED.attribution,
+                        terms_url = EXCLUDED.terms_url,
+                        updated_at = now()
+                    """,
+                    source["source_id"], source["display_name"], source["license_ref"],
+                    source["attribution"], source.get("terms_url"),
+                )
+                manifest_row = await connection.fetchrow(
+                    """
+                    INSERT INTO source_granules (
+                        source_id, granule_id, source_file, source_sha256, product,
+                        acquisition_at, grid, sampling, quality_status, feature_count,
+                        conversion_metadata
+                    )
+                    VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11::jsonb)
+                    ON CONFLICT (source_id, granule_id) DO UPDATE SET
+                        source_file = EXCLUDED.source_file,
+                        product = EXCLUDED.product,
+                        acquisition_at = EXCLUDED.acquisition_at,
+                        grid = EXCLUDED.grid,
+                        sampling = EXCLUDED.sampling,
+                        quality_status = EXCLUDED.quality_status,
+                        feature_count = EXCLUDED.feature_count,
+                        conversion_metadata = EXCLUDED.conversion_metadata,
+                        updated_at = now()
+                    WHERE source_granules.source_sha256 = EXCLUDED.source_sha256
+                    RETURNING granule_id
+                    """,
+                    granule["source_id"], granule["granule_id"], granule["source_file"],
+                    granule["source_sha256"], granule["product"], granule["acquisition_at"],
+                    granule["grid"], granule.get("sampling"), granule["quality_status"],
+                    granule["feature_count"], json.dumps(granule.get("conversion_metadata", {})),
+                )
+                if manifest_row is None:
+                    raise ValueError("granule identity already exists with a different source_sha256")
+
+                for observation in observations:
+                    geometry = observation.get("geometry")
+                    longitude, latitude = geometry["coordinates"] if geometry else (None, None)
+                    await connection.execute(
+                        """
+                        INSERT INTO observations (
+                            source_id, source_record_id, observed_at, ingested_at,
+                            measurement_type, value, unit, location, quality, license_ref
+                        )
+                        VALUES (
+                            $1, $2, $3, $4, $5, $6::jsonb, $7,
+                            CASE WHEN $8::double precision IS NULL THEN NULL
+                                 ELSE ST_SetSRID(ST_MakePoint($8, $9), 4326)::geography END,
+                            $10, $11
+                        )
+                        ON CONFLICT (source_id, source_record_id)
+                            WHERE source_record_id IS NOT NULL
+                        DO UPDATE SET
+                            observed_at = EXCLUDED.observed_at,
+                            ingested_at = EXCLUDED.ingested_at,
+                            measurement_type = EXCLUDED.measurement_type,
+                            value = EXCLUDED.value,
+                            unit = EXCLUDED.unit,
+                            location = EXCLUDED.location,
+                            quality = EXCLUDED.quality,
+                            license_ref = EXCLUDED.license_ref
+                        """,
+                        observation["source_id"], observation.get("source_record_id"),
+                        observation["observed_at"], observation["ingested_at"],
+                        observation["measurement_type"], json.dumps(observation["value"]),
+                        observation.get("unit"), longitude, latitude,
+                        observation["quality"], observation["license_ref"],
+                    )
+        return len(observations)
+
     async def get_source_granule(self, source_id: str, granule_id: str) -> dict[str, Any] | None:
         """Fetch a single granule provenance manifest."""
         async with self._pool.acquire() as connection:
