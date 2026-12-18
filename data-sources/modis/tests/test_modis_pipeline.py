@@ -22,7 +22,7 @@ class PipelineTests(unittest.TestCase):
             with self.assertRaisesRegex(pipeline.PipelineError, "checksum"):
                 pipeline.post_geojson("http://localhost:8000", path)
 
-    def test_post_geojson_sends_payload_to_granule_endpoint(self):
+    def test_post_geojson_rejects_feature_count_above_api_limit_before_network(self):\n        with tempfile.TemporaryDirectory() as folder:\n            path = Path(folder) / "large.geojson"\n            payload = {"type": "FeatureCollection", "metadata": {"source_sha256": "a" * 64},\n                       "features": [{}] * (pipeline.MAX_API_FEATURES + 1)}\n            path.write_text(json.dumps(payload), encoding="utf-8")\n            with patch("run_modis_pipeline.urlopen") as open_url, \\\n                 self.assertRaisesRegex(pipeline.PipelineError, "spatially bounded"):\n                pipeline.post_geojson("http://localhost:8000", path)\n            open_url.assert_not_called()\n\n    def test_post_geojson_sends_payload_to_granule_endpoint(self):
         with tempfile.TemporaryDirectory() as folder:
             path = Path(folder) / "granule.geojson"
             payload = {"type": "FeatureCollection", "metadata": {"source_sha256": "a" * 64}, "features": []}
