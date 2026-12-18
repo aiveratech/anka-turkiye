@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import math
 import os
+import time
 from contextlib import asynccontextmanager
 from datetime import datetime, timezone
 from threading import RLock
@@ -25,6 +26,7 @@ from afad_source import AFAD_SOURCE, AfadEarthquakeClient, AfadSourceError
 
 _observations: list[dict] = []
 _source_granules: dict[tuple[str, str], dict] = {}
+_ingestion_runs: list[dict] = []
 _lock = RLock()
 
 
@@ -860,41 +862,137 @@ async def afad_earthquake_archive_coverage(request: Request):
     }
 
 
+@app.get("/sources/ingestion-runs")
+async def list_source_ingestion_runs(
+    request: Request,
+    source_id: str | None = Query(default=None, min_length=1, max_length=128),
+    limit: int = Query(default=50, ge=1, le=200),
+):
+    """List durable source ingestion attempts; this is execution history, not live connectivity."""
+    repository = getattr(request.app.state, "repository", None)
+    if repository is not None:
+        rows = await repository.list_ingestion_runs(source_id=source_id, limit=limit)
+    else:
+        with _lock:
+            rows = [
+                dict(item) for item in _ingestion_runs
+                if source_id is None or item["source_id"] == source_id
+            ][:limit]
+    for row in rows:
+        for key in ("started_at", "completed_at"):
+            value = row.get(key)
+            if isinstance(value, datetime):
+                row[key] = value.astimezone(timezone.utc).isoformat().replace("+00:00", "Z")
+    return {
+        "data": rows,
+        "count": len(rows),
+        "history_scope": "recorded_ingestion_attempts",
+        "notice": "Bu kayıtlar ANKA üzerinden başlatılmış veri alım denemelerini gösterir; kaynakların anlık erişilebilirliğini ölçmez.",
+        "request_id": request.state.request_id,
+    }
+
+
 @app.post("/sources/afad/earthquakes/sync")
 async def sync_afad_earthquakes(
     request: Request,
     limit: int = Query(default=100, ge=1, le=1000),
     min_magnitude: float | None = Query(default=None, ge=0, le=10),
 ):
-    """Fetch latest AFAD events and ingest them with source attribution."""
-    client = AfadEarthquakeClient()
-    try:
-        records = await client.fetch_latest(limit=limit, min_magnitude=min_magnitude)
-    except (AfadSourceError, ValueError) as error:
-        raise HTTPException(status_code=502, detail=str(error)) from error
-
+    """Fetch latest AFAD events and persist a redacted ingestion audit record."""
+    run_id = str(uuid4())
+    started_at = datetime.now(timezone.utc)
+    started_clock = time.perf_counter()
+    run = {
+        "run_id": run_id,
+        "source_id": AFAD_SOURCE["source_id"],
+        "operation": "latest_earthquakes_sync",
+        "status": "running",
+        "started_at": started_at,
+        "completed_at": None,
+        "records_fetched": 0,
+        "records_inserted": 0,
+        "error_code": None,
+        "error_message": None,
+        "duration_ms": None,
+        "request_id": request.state.request_id,
+        "parameters": {"limit": limit, "min_magnitude": min_magnitude},
+    }
     repository = getattr(request.app.state, "repository", None)
-    ingested: list[dict] = []
     if repository is not None:
-        await repository.register_source(AFAD_SOURCE)
-    source = SourceMetadata(**AFAD_SOURCE)
-    for record in records:
-        try:
-            observation = normalize_observation(
-                record, source, ingested_at=datetime.now(timezone.utc)
-            )
-        except (DataValidationError, ValueError):
-            continue
-        normalized = observation.to_dict()
-        if repository is not None:
-            stored = await repository.insert_observation(normalized)
-            normalized = _serialize_observation(stored)
-        else:
-            _store_memory_observation(normalized)
-        ingested.append(_serialize_observation(normalized))
+        await repository.create_ingestion_run(run)
+    else:
+        with _lock:
+            _ingestion_runs.insert(0, run.copy())
 
+    async def finish(status: str, *, fetched: int = 0, inserted: int = 0,
+                     error_code: str | None = None, error_message: str | None = None):
+        completed_at = datetime.now(timezone.utc)
+        result = {
+            "status": status,
+            "completed_at": completed_at,
+            "records_fetched": fetched,
+            "records_inserted": inserted,
+            "error_code": error_code,
+            "error_message": error_message,
+            "duration_ms": max(0, int((time.perf_counter() - started_clock) * 1000)),
+        }
+        if repository is not None:
+            await repository.finish_ingestion_run(run_id, result)
+        else:
+            with _lock:
+                for item in _ingestion_runs:
+                    if item["run_id"] == run_id:
+                        item.update(result)
+                        break
+
+    try:
+        client = AfadEarthquakeClient()
+        records = await client.fetch_latest(limit=limit, min_magnitude=min_magnitude)
+    except (AfadSourceError, ValueError):
+        await finish(
+            "failed", error_code="source_fetch_failed",
+            error_message="AFAD kaynağından veri alınamadı; ayrıntılar güvenlik için kaydedilmedi.",
+        )
+        raise HTTPException(status_code=502, detail="AFAD kaynağından veri alınamadı") from None
+
+    ingested: list[dict] = []
+    skipped = 0
+    try:
+        if repository is not None:
+            await repository.register_source(AFAD_SOURCE)
+        source = SourceMetadata(**AFAD_SOURCE)
+        for record in records:
+            try:
+                observation = normalize_observation(
+                    record, source, ingested_at=datetime.now(timezone.utc)
+                )
+            except (DataValidationError, ValueError):
+                skipped += 1
+                continue
+            normalized = observation.to_dict()
+            if repository is not None:
+                stored = await repository.insert_observation(normalized)
+                normalized = _serialize_observation(stored)
+            else:
+                _store_memory_observation(normalized)
+            ingested.append(_serialize_observation(normalized))
+    except Exception:
+        await finish(
+            "failed", fetched=len(records), inserted=len(ingested),
+            error_code="persistence_failed",
+            error_message="Kayıtların ANKA veri tabanına yazılması tamamlanamadı.",
+        )
+        raise HTTPException(status_code=500, detail="AFAD kayıtları ANKA'ya yazılamadı") from None
+
+    status = "partial" if skipped else "succeeded"
+    await finish(status, fetched=len(records), inserted=len(ingested))
     return {
-        "data": ingested, "count": len(ingested), "source": AFAD_SOURCE["source_id"],
+        "data": ingested,
+        "count": len(ingested),
+        "source": AFAD_SOURCE["source_id"],
+        "ingestion_run_id": run_id,
+        "records_fetched": len(records),
+        "records_skipped": skipped,
         "request_id": request.state.request_id,
         "notice": "AFAD is the originating source; observations are marked unverified pending ANKA validation.",
     }
