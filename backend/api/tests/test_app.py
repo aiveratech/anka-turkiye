@@ -638,6 +638,35 @@ class ApiApplicationTests(unittest.TestCase):
         self.assertIn("source_quality_not_verified", codes)
         self.assertIn("bilimsel doğrulama", body["notice"])
 
+    def test_observation_quality_endpoint_paginates_without_overlapping_records(self):
+        from datetime import datetime, timezone
+        for index in range(3):
+            response = self.client.post("/observations", json={
+                "source": self.source(),
+                "record_id": f"quality-page-{index}",
+                "observed_at": datetime.now(timezone.utc).isoformat(),
+                "measurement_type": "air.pm25",
+                "value": 12,
+                "quality": "verified",
+                "longitude": 37.0,
+                "latitude": 39.0,
+            })
+            self.assertEqual(response.status_code, 201)
+        first = self.client.get("/observations/quality?source_id=test-source&limit=2&offset=0")
+        second = self.client.get("/observations/quality?source_id=test-source&limit=2&offset=2")
+        self.assertEqual(first.status_code, 200, first.text)
+        self.assertEqual(second.status_code, 200, second.text)
+        first_body, second_body = first.json(), second.json()
+        self.assertEqual(first_body["pagination"], {
+            "offset": 0, "limit": 2, "returned": 2, "has_more": True, "next_offset": 2,
+        })
+        self.assertEqual(second_body["pagination"]["returned"], 1)
+        self.assertFalse(second_body["pagination"]["has_more"])
+        first_ids = {row["observation"]["source_record_id"] for row in first_body["reports"]}
+        second_ids = {row["observation"]["source_record_id"] for row in second_body["reports"]}
+        self.assertEqual(len(first_ids & second_ids), 0)
+        self.assertEqual(len(first_ids | second_ids), 3)
+
     def test_observation_quality_endpoint_filters_and_validates_parameters(self):
         from datetime import datetime, timezone
         self.client.post("/observations", json={
