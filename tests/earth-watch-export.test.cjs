@@ -14,3 +14,20 @@ test('record integrity summary counts valid fields without claiming source verif
  ]);
  assert.deepEqual(result,{total:3,validCoordinates:1,missingOrInvalidCoordinates:2,validTimestamps:2,missingOrInvalidTimestamps:1,identifiedRecords:2,missingRecordIds:1,unverified:3});
 });
+
+test('quality CSV uses real UTF-8 BOM and CRLF records',()=>{
+ const {buildQualityCsv}=require('../earth-watch-export.js');
+ const csv=buildQualityCsv([{observed_at:'2026-12-18T00:00:00Z',source_id:'afad-earthquake',source_record_id:'afad-1',value:{province:'Sivas',location:'Merkez'},geometry:{type:'Point',coordinates:[37,39]}}],new Map([['afad-1',{assessment:'partial',findings:['missing_coordinates','source_quality_not_verified']}]]));
+ assert.ok(csv.startsWith('\uFEFF'));
+ assert.ok(csv.includes('\r\n'));
+ assert.match(csv,/"Kısmi"/);
+ assert.match(csv,/"Koordinat eksik · Kaynak durumu doğrulanmamış"/);
+ assert.doesNotMatch(csv,/\\uFEFF|\\r\\n/);
+});
+test('quality CSV neutralizes spreadsheet formulas and labels missing assessments',()=>{
+ const {buildQualityCsv}=require('../earth-watch-export.js');
+ const csv=buildQualityCsv([{source_record_id:'=cmd',value:{province:'  @SUM(1,1)'}}],new Map());
+ assert.match(csv,/"'=cmd"/);
+ assert.match(csv,/"'  @SUM\(1,1\)"/);
+ assert.match(csv,/"Değerlendirme dışı"/);
+});

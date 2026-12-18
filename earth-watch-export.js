@@ -10,6 +10,19 @@
   const rows=(items||[]).map(item=>{const value=item.value||{},coordinates=item.geometry?.coordinates||[];return [item.observed_at||'',value.magnitude??'',value.depth_km??'',safeText(value.province||''),safeText(value.district||''),safeText(value.location||''),coordinates[1]??'',coordinates[0]??'',safeText(item.source_id||'afad-earthquake'),safeText(item.source_record_id||item.observation_id||''),safeText(item.quality||'unverified')];});
   return '\uFEFF'+[columns,...rows].map(row=>row.map(quote).join(';')).join('\r\n');
  }
+
+ const qualityLabels={complete:'Tam',partial:'Kısmi',invalid:'Geçersiz'};
+ const qualityFindingLabels={future_observation:'Gelecek zaman damgası',stale_observation:'Eski gözlem',missing_source_record_id:'Kaynak kayıt kimliği eksik',missing_coordinates:'Koordinat eksik',source_quality_not_verified:'Kaynak durumu doğrulanmamış'};
+ function buildQualityCsv(items,qualityByRecordId){
+  const qualityMap=qualityByRecordId instanceof Map?qualityByRecordId:new Map(Object.entries(qualityByRecordId||{}));
+  const qualityColumns=[...columns.slice(0,10),'Kalite Durumu','Kalite Bulguları'];
+  const rows=(items||[]).map(item=>{
+   const value=item.value||{},coordinates=item.geometry?.coordinates||[],quality=qualityMap.get(String(item.source_record_id||''));
+   const findings=Array.isArray(quality?.findings)?quality.findings.map(code=>qualityFindingLabels[code]||code).join(' · '):'';
+   return [item.observed_at||'',value.magnitude??'',value.depth_km??'',safeText(value.province||''),safeText(value.district||''),safeText(value.location||''),coordinates[1]??'',coordinates[0]??'',safeText(item.source_id||'afad-earthquake'),safeText(item.source_record_id||item.observation_id||''),qualityLabels[quality?.assessment]||'Değerlendirme dışı',safeText(findings)];
+  });
+  return '\uFEFF'+[qualityColumns,...rows].map(row=>row.map(quote).join(';')).join('\r\n');
+ }
  function assessRecords(items){
   const records=Array.isArray(items)?items:[];
   const total=records.length;
@@ -22,5 +35,5 @@
   const unverified=records.filter(item=>!item.quality||item.quality==='unverified').length;
   return {total,validCoordinates,missingOrInvalidCoordinates:total-validCoordinates,validTimestamps,missingOrInvalidTimestamps:total-validTimestamps,identifiedRecords,missingRecordIds:total-identifiedRecords,unverified};
  }
- return {buildCsv,assessRecords};
+ return {buildCsv,buildQualityCsv,assessRecords};
 });
