@@ -94,4 +94,16 @@ a separate backend capability still to be implemented.
 
 ## Spatial subset semantics
 
-The pipeline retains only native 5-km sample points whose centers fall inside the same broad Turkey bounding box used for LAADS discovery (W25–E45, S35–N43). It records both the pre-filter source feature count and the ingested feature count, plus the exact bounding-box definition in granule conversion metadata and each observation value. This is a rectangular discovery/ingestion AOI, not an administrative Turkey boundary; points outside it remain in the downloaded source file but are not uploaded. If the clipped subset still exceeds the API's 10,000-feature limit, upload is refused without sending a request.
+The LAADS discovery request still uses a broad Turkey-region bounding box (W25–E45, S35–N43) to find candidate granules. Before upload, the pipeline now retains only native 5-km sample points inside the geoBoundaries Turkey ADM0 polygon. The pre-filter source feature count, post-filter feature count and boundary provenance are recorded in conversion metadata and each observation value. This ADM0 geometry is a 2021-source boundary and is not asserted to represent a legally authoritative current border. If the filtered subset still exceeds the API's 10,000-feature limit, upload is refused without sending a request.
+
+
+### Türkiye ADM0 idari sınırıyla MODIS alt kümeleme
+
+- Tek-granül pipeline artık geniş W25–E45/S35–N43 dikdörtgeni yerine geoBoundaries gbOpen Türkiye ADM0 sadeleştirilmiş GeoJSON geometrisini kullanır.
+- Kaynak metaverisi `https://www.geoboundaries.org/api/current/gbOpen/TUR/ADM0/` adresinden alınır; geometri yalnızca HTTPS üzerinden `www.geoboundaries.org/data/snapshots/` altındaki snapshot URL'sinden indirilir.
+- Geometri ve kaynak metaverisi `OUTPUT_DIR/cache/boundaries/` altında önbelleğe alınır. Önbellek geçersizse yeniden indirme denenir; kaynak alınamazsa pipeline güvenli biçimde durur ve dikdörtgen fallback uygulamaz.
+- Nokta/poligon testi Polygon ve MultiPolygon geometrilerini, iç halkaları (delikleri) ve sınır üzerindeki noktaları ele alır. MODIS örnek noktaları özgün koordinatlarında kalır; yeniden projeksiyon veya enterpolasyon yapılmaz.
+- Her GeoJSON ve manifest metaverisinde geoBoundaries sağlayıcısı, gbOpen sürüm türü, ADM0 seviyesi, sınır kimliği/yılı, kaynak ve lisans bilgisi ile snapshot URL'si saklanır.
+- Mevcut Türkiye ADM0 metaverisi kaynak sınırını 2021 yılı olarak tanımlar ve Creative Commons Attribution-ShareAlike 2.0 lisansını bildirir. Yeniden dağıtım/ürün kullanımı öncesinde bu lisans ve kaynak atfı koşulları ayrıca incelenmelidir.
+- Kaynak API'si ve geometri sağlayıcısı erişilemezse otomatik ingest yapılmaz. Bu katman idari sınır içinde kalma filtresidir; bilimsel bulut sınıflandırması veya afet tespiti değildir.
+- Kaynak dokümantasyonu: https://www.geoboundaries.org/api

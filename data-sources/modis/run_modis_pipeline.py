@@ -12,9 +12,9 @@ from urllib.request import Request, urlopen
 
 from laads_client import LaadsError, discover_granules, download_granule
 from modis_hdf4 import ModisHdfError, convert_hdf4_to_geojson
+from turkey_boundary import BoundaryError, load_turkey_boundary, point_in_turkey
 
 MAX_API_FEATURES = 10_000
-TURKEY_BOUNDS = (25.0, 35.0, 45.0, 43.0)
 
 
 class PipelineError(RuntimeError):
@@ -33,12 +33,11 @@ def _validate_api_url(value: str) -> str:
     return value.rstrip("/")
 
 
-def clip_geojson_to_turkey(payload: dict) -> dict:
-    """Keep native-swath sample points inside the LAADS Turkey discovery bbox."""
+def clip_geojson_to_turkey(payload: dict, boundary: dict, boundary_provenance: dict) -> dict:
+    """Keep native-swath sample points inside the geoBoundaries Turkey ADM0 polygon."""
     features = payload.get("features")
     if not isinstance(features, list):
         raise PipelineError("Converted GeoJSON has no feature list")
-    west, south, east, north = TURKEY_BOUNDS
     selected = []
     for feature in features:
         try:
@@ -46,27 +45,18 @@ def clip_geojson_to_turkey(payload: dict) -> dict:
             longitude, latitude = float(coordinates[0]), float(coordinates[1])
         except (KeyError, TypeError, ValueError, IndexError) as exc:
             raise PipelineError("Converted GeoJSON contains invalid point coordinates") from exc
-        if west <= longitude <= east and south <= latitude <= north:
+        if point_in_turkey(longitude, latitude, boundary):
             selected.append(feature)
     if not selected:
-        raise PipelineError("No MODIS sample points fall inside the Turkey discovery bounding box")
+        raise PipelineError("No MODIS sample points fall inside the Turkey ADM0 boundary")
     result = dict(payload)
     result["features"] = selected
     metadata = dict(payload.get("metadata") or {})
     metadata["source_feature_count"] = len(features)
     metadata["feature_count"] = len(selected)
-    metadata["spatial_subset"] = {
-        "type": "bounding_box",
-        "name": "Turkey discovery area",
-        "west": west,
-        "south": south,
-        "east": east,
-        "north": north,
-        "coordinate_reference_system": "OGC:CRS84",
-    }
+    metadata["spatial_subset"] = boundary_provenance
     result["metadata"] = metadata
     return result
-
 
 def post_geojson(api_url: str, geojson_path: str | Path, *, timeout: int = 120) -> dict:
     """Submit one converted GeoJSON file to the existing MODIS granule endpoint."""
@@ -127,7 +117,11 @@ def run_one_granule(
     geojson_path = root / "processed" / (raw_path.stem + ".geojson")
     conversion = convert_hdf4_to_geojson(raw_path, geojson_path)
     converted_payload = json.loads(geojson_path.read_text(encoding="utf-8"))
-    clipped_payload = clip_geojson_to_turkey(converted_payload)
+    try:
+        boundary, boundary_provenance = load_turkey_boundary(root / "cache" / "boundaries")
+    except BoundaryError as exc:
+        raise PipelineError(f"Turkey ADM0 boundary unavailable: {exc}") from exc
+    clipped_payload = clip_geojson_to_turkey(converted_payload, boundary, boundary_provenance)
     geojson_path.write_text(
         json.dumps(clipped_payload, ensure_ascii=False, separators=(",", ":")),
         encoding="utf-8",

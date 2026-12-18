@@ -5,6 +5,15 @@ from pathlib import Path
 from unittest.mock import patch
 
 import run_modis_pipeline as pipeline
+from turkey_boundary import point_in_turkey
+
+
+def sample_boundary():
+    return {"type": "FeatureCollection", "features": [{
+        "type": "Feature", "geometry": {"type": "Polygon", "coordinates": [[
+            [25, 35], [45, 35], [45, 43], [25, 43], [25, 35]
+        ]]}
+    }]}
 
 
 class PipelineTests(unittest.TestCase):
@@ -17,16 +26,28 @@ class PipelineTests(unittest.TestCase):
                 {"type": "Feature", "geometry": {"type": "Point", "coordinates": [10.0, 39.0]}},
             ],
         }
-        clipped = pipeline.clip_geojson_to_turkey(payload)
+        provenance = {"provider": "geoBoundaries", "administrative_level": "ADM0"}
+        clipped = pipeline.clip_geojson_to_turkey(payload, sample_boundary(), provenance)
         self.assertEqual(len(clipped["features"]), 1)
         self.assertEqual(clipped["metadata"]["source_feature_count"], 2)
         self.assertEqual(clipped["metadata"]["source_sha256"], "c" * 64)
-        self.assertEqual(clipped["metadata"]["spatial_subset"]["name"], "Turkey discovery area")
+        self.assertEqual(clipped["metadata"]["spatial_subset"]["provider"], "geoBoundaries")
+
+    def test_point_in_turkey_respects_polygon_holes(self):
+        boundary = {"type": "FeatureCollection", "features": [{
+            "type": "Feature", "geometry": {"type": "Polygon", "coordinates": [
+                [[25, 35], [45, 35], [45, 43], [25, 43], [25, 35]],
+                [[36, 38], [38, 38], [38, 40], [36, 40], [36, 38]],
+            ]}
+        }]}
+        self.assertTrue(point_in_turkey(35.0, 39.0, boundary))
+        self.assertFalse(point_in_turkey(37.0, 39.0, boundary))
+        self.assertFalse(point_in_turkey(10.0, 39.0, boundary))
 
     def test_turkey_clip_rejects_empty_intersection(self):
         payload = {"features": [{"geometry": {"coordinates": [1.0, 1.0]}}], "metadata": {}}
         with self.assertRaisesRegex(pipeline.PipelineError, "No MODIS sample points"):
-            pipeline.clip_geojson_to_turkey(payload)
+            pipeline.clip_geojson_to_turkey(payload, sample_boundary(), {"provider": "geoBoundaries"})
 
     def test_api_url_requires_https_except_localhost(self):
         self.assertEqual(pipeline._validate_api_url("https://anka.example/"), "https://anka.example")
@@ -102,14 +123,16 @@ class PipelineTests(unittest.TestCase):
                 destination.write_text(json.dumps(payload), encoding="utf-8")
                 return {"metadata": fake_metadata, "feature_count": 3}
 
-            with patch("run_modis_pipeline.discover_granules", return_value=[{"name": "one"}]) as discover:
-                with patch("run_modis_pipeline.download_granule", return_value=Path(folder) / "one.hdf"):
-                    with patch("run_modis_pipeline.convert_hdf4_to_geojson", side_effect=fake_convert):
-                        with patch("run_modis_pipeline.post_geojson", return_value={"data": {"stored_count": 2}}):
-                            result = pipeline.run_one_granule(
-                                "2026-12-18", "2026-12-18", token="secret",
-                                output_dir=folder, api_url="http://localhost:8000"
-                            )
+            provenance = {"provider": "geoBoundaries", "administrative_level": "ADM0"}
+            with patch("run_modis_pipeline.load_turkey_boundary", return_value=(sample_boundary(), provenance)):
+                with patch("run_modis_pipeline.discover_granules", return_value=[{"name": "one"}]) as discover:
+                    with patch("run_modis_pipeline.download_granule", return_value=Path(folder) / "one.hdf"):
+                        with patch("run_modis_pipeline.convert_hdf4_to_geojson", side_effect=fake_convert):
+                            with patch("run_modis_pipeline.post_geojson", return_value={"data": {"stored_count": 2}}):
+                                result = pipeline.run_one_granule(
+                                    "2026-12-18", "2026-12-18", token="secret",
+                                    output_dir=folder, api_url="http://localhost:8000"
+                                )
             self.assertEqual(discover.call_args.kwargs["max_results"], 1)
             self.assertEqual(result["status"], "ingested")
             self.assertEqual(result["feature_count"], 2)
