@@ -229,3 +229,31 @@ async function loadAfadEarthquakes(){
 loadAfadEarthquakes();
 /* AFAD service recommends no polling more frequently than 10 seconds. */
 setInterval(loadAfadEarthquakes,60000);
+
+/* Live backend health indicator — reflects the API /health response only. */
+(async function initApiHealthIndicator(){
+ const indicator=document.getElementById('apiStatus');
+ if(!indicator)return;
+ const base=(window.ANKA_API_BASE_URL||'').replace(/\/$/,'');
+ if(!base){indicator.classList.add('is-unknown');indicator.innerHTML='<i></i> API adresi yapılandırılmadı';return}
+ async function refresh(){
+  try{
+   const response=await fetch(base+'/health',{headers:{Accept:'application/json'},cache:'no-store'});
+   if(!response.ok)throw new Error('HTTP '+response.status);
+   const payload=await response.json();
+   const status=payload.status==='healthy'?'healthy':payload.status==='degraded'?'degraded':'unknown';
+   indicator.classList.remove('is-healthy','is-degraded','is-unknown');
+   indicator.classList.add('is-'+status);
+   const db=payload.database==='connected'?'PostGIS bağlı':payload.database==='not_configured'?'Veritabanı yapılandırılmadı':'Veritabanı erişilemiyor';
+   indicator.innerHTML='<i></i> API '+(status==='healthy'?'çalışıyor':status==='degraded'?'kısıtlı':'durumu belirsiz')+' · '+db;
+   indicator.title='Son kontrol: '+(payload.timestamp||'zaman bilgisi yok');
+  }catch(error){
+   indicator.classList.remove('is-healthy','is-degraded');
+   indicator.classList.add('is-unknown');
+   indicator.innerHTML='<i></i> API erişilemiyor';
+   indicator.title='Sağlık kontrolü başarısız: '+error.message;
+  }
+ }
+ await refresh();
+ window.setInterval(refresh,60000);
+})();
