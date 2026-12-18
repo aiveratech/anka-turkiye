@@ -185,3 +185,17 @@ test('MODIS swath and imagery must share date, CRS and exact pixel grid before m
   assert.equal(modis.validateSwathAlignment(grid, { ...grid, crs: 'EPSG:4326' }).reason, 'crs-mismatch');
   assert.equal(modis.validateSwathAlignment(grid, { ...grid, width: 4 }).reason, 'dimension-mismatch');
 });
+
+
+test('Earth Watch exposes MODIS GeoJSON import and layer controls', () => {
+  const earthHtml = fs.readFileSync(path.join(__dirname, '..', 'earth-watch.html'), 'utf8');
+  const earthJs = fs.readFileSync(path.join(__dirname, '..', 'earth-watch.js'), 'utf8');
+  for (const id of ['modisGeoJsonFile', 'modisGeoJsonStatus', 'clearModisGeoJson']) {
+    assert.match(earthHtml, new RegExp('id="' + id + '"'));
+  }
+  assert.match(earthHtml, /accept="[^"]*geojson/);
+  assert.match(earthJs, /GeoJsonDataSource\.load\(parsed/);
+  assert.match(earthJs, /cloud_mask_byte0/);
+  assert.match(earthJs, /gibs_aligned===true/);
+  assert.match(earthJs, /100000/);
+});
