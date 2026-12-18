@@ -2,7 +2,8 @@ import unittest
 from unittest.mock import AsyncMock, MagicMock, patch
 from fastapi.testclient import TestClient
 
-from anka_api.app import app, _observations, _source_granules, _lock
+from anka_api.app import app, _observations, _source_granules, _ingestion_runs, _lock
+from afad_source import AfadSourceError
 
 
 class ApiApplicationTests(unittest.TestCase):
@@ -10,6 +11,7 @@ class ApiApplicationTests(unittest.TestCase):
         with _lock:
             _observations.clear()
             _source_granules.clear()
+            _ingestion_runs.clear()
         self.client = TestClient(app)
 
     def source(self):
@@ -491,6 +493,28 @@ class ApiApplicationTests(unittest.TestCase):
         self.assertEqual(body["source"], "afad-earthquake")
         self.assertEqual(body["data"][0]["quality"], "unverified")
         self.assertEqual(body["data"][0]["geometry"]["coordinates"], [37.02, 39.75])
+        self.assertTrue(body["ingestion_run_id"])
+        history = self.client.get("/sources/ingestion-runs?source_id=afad-earthquake")
+        self.assertEqual(history.status_code, 200)
+        self.assertEqual(history.json()["count"], 1)
+        run = history.json()["data"][0]
+        self.assertEqual(run["run_id"], body["ingestion_run_id"])
+        self.assertEqual(run["status"], "succeeded")
+        self.assertEqual(run["records_fetched"], 1)
+        self.assertEqual(run["records_inserted"], 1)
+        self.assertIsNotNone(run["completed_at"])
+
+    @patch("anka_api.app.AfadEarthquakeClient.fetch_latest", new_callable=AsyncMock)
+    def test_afad_sync_failure_is_recorded_without_leaking_exception(self, fetch_latest):
+        fetch_latest.side_effect = AfadSourceError("token=super-secret")
+        response = self.client.post("/sources/afad/earthquakes/sync")
+        self.assertEqual(response.status_code, 502)
+        history = self.client.get("/sources/ingestion-runs?source_id=afad-earthquake")
+        run = history.json()["data"][0]
+        self.assertEqual(run["status"], "failed")
+        self.assertEqual(run["error_code"], "source_fetch_failed")
+        self.assertNotIn("super-secret", run["error_message"])
+        self.assertEqual(run["records_fetched"], 0)
 
 
     def test_fusion_endpoint_links_nearby_cross_source_observations(self):
