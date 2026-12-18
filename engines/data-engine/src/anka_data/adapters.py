@@ -121,6 +121,7 @@ def adapt_modis_geojson(
             "measurement_type": "satellite.cloud_mask.byte0",
             "value": {
                 "cloud_mask_byte0": mask_value,
+                "cloud_mask_interpretation": properties.get("cloud_mask_interpretation"),
                 "swath_row": row,
                 "swath_column": column,
                 "grid": "native-modis-5km-swath",
