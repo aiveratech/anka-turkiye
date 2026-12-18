@@ -59,3 +59,39 @@ opt-in test described in [modis-real-granule-testing.md](modis-real-granule-test
 - Discovery is bounded to a date interval, Turkey bounding box, and result cap.
 - Downloads are one granule at a time with a byte ceiling and integrity checks.
 - No automatic scheduler or unattended bulk archive download is enabled.
+
+## One-granule end-to-end pipeline
+
+The operator-invoked pipeline below performs at most one discovery result per run:
+LAADS discovery → bounded HDF4 download → local HDF4/GeoJSON conversion →
+source SHA-256 provenance → optional POST to the existing ANKA ingestion API.
+
+```bash
+export ANKA_LAADS_TOKEN="your-token"
+PYTHONPATH=data-sources/modis python data-sources/modis/run_modis_pipeline.py \
+  --start 2026-12-17 --end 2026-12-18 \
+  --output-dir data/modis \
+  --api-url https://your-anka-api.example
+```
+
+Omit `--api-url` to download and convert one granule without submitting it.
+For local development, `--api-url http://localhost:8000` is also accepted.
+The pipeline does not retry POST requests, schedule itself, or ingest more than
+one granule per invocation. The backend's current MODIS endpoint records the
+granule manifest and observations atomically, but its ingestion-run history is
+not yet connected to this client workflow.
+
+A successful synthetic/unit test is not evidence of a successful live NASA
+download. Live operation still requires a valid LAADS token, a real granule,
+working HDF4 dependencies, and an accessible ANKA API. The first real run
+should be performed manually and its returned request ID and manifest checked.
+
+**API capacity guard:** the current backend ingestion route accepts at most 10,000
+features per granule. The pipeline checks this before sending any request and
+fails safely when a converted swath exceeds the limit. This avoids partial or
+misleading manifest writes; spatially bounded/partitioned granule ingestion is
+a separate backend capability still to be implemented.
+
+## Spatial subset semantics
+
+The pipeline retains only native 5-km sample points whose centers fall inside the same broad Turkey bounding box used for LAADS discovery (W25–E45, S35–N43). It records both the pre-filter source feature count and the ingested feature count, plus the exact bounding-box definition in granule conversion metadata and each observation value. This is a rectangular discovery/ingestion AOI, not an administrative Turkey boundary; points outside it remain in the downloaded source file but are not uploaded. If the clipped subset still exceeds the API's 10,000-feature limit, upload is refused without sending a request.

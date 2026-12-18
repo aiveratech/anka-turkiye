@@ -13,4 +13,4 @@ dependencies = []
 hdf4 = ["pyhdf>=0.11"]
 
 [tool.setuptools]
-py-modules = ["modis_hdf4", "laads_client"]
+py-modules = ["modis_hdf4", "laads_client", "run_modis_pipeline"]
