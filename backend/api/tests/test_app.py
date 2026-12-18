@@ -404,5 +404,79 @@ class ApiApplicationTests(unittest.TestCase):
         self.assertEqual(body["data"][0]["geometry"]["coordinates"], [37.02, 39.75])
 
 
+    def test_fusion_endpoint_links_nearby_cross_source_observations(self):
+        first_source = self.source()
+        first_source["source_id"] = "afad-earthquake"
+        second_source = self.source()
+        second_source["source_id"] = "nasa-modis-mod35-l2"
+        first = self.client.post("/observations", json={
+            "source": first_source, "record_id": "afad-fusion-1",
+            "observed_at": "2026-12-18T09:50:30Z",
+            "measurement_type": "earthquake",
+            "value": {"magnitude": 3.2, "province": "Sivas"},
+            "longitude": 37.0, "latitude": 39.0,
+        })
+        second = self.client.post("/observations", json={
+            "source": second_source, "record_id": "modis-fusion-1",
+            "observed_at": "2026-12-18T09:50:00Z",
+            "measurement_type": "satellite.cloud_mask.byte0",
+            "value": {"cloud_mask_byte0": 7},
+            "longitude": 37.01, "latitude": 39.0,
+        })
+        self.assertEqual(first.status_code, 201)
+        self.assertEqual(second.status_code, 201)
+
+        response = self.client.get(
+            "/observations/fusion?max_distance_km=25&max_time_delta_seconds=3600"
+        )
+        self.assertEqual(response.status_code, 200)
+        body = response.json()
+        self.assertEqual(body["count"], 2)
+        self.assertEqual(body["link_count"], 1)
+        self.assertEqual(
+            {item["measurement_type"] for item in body["observations"]},
+            {"earthquake", "satellite.cloud_mask.byte0"},
+        )
+        self.assertEqual(body["observations"][1]["value"]["cloud_mask_byte0"], 7)
+        self.assertIn("nedensellik", body["notice"])
+
+    def test_fusion_endpoint_respects_time_and_distance_thresholds(self):
+        for source_id, record_id, longitude in (
+            ("afad-earthquake", "fusion-a", 37.0),
+            ("nasa-modis-mod35-l2", "fusion-b", 37.01),
+        ):
+            source = self.source()
+            source["source_id"] = source_id
+            response = self.client.post("/observations", json={
+                "source": source, "record_id": record_id,
+                "observed_at": "2026-12-18T09:50:00Z",
+                "measurement_type": "test.measurement",
+                "value": {"raw": record_id},
+                "longitude": longitude, "latitude": 39.0,
+            })
+            self.assertEqual(response.status_code, 201)
+        too_small = self.client.get("/observations/fusion?max_distance_km=0.1")
+        self.assertEqual(too_small.status_code, 200)
+        self.assertEqual(too_small.json()["link_count"], 0)
+        too_short = self.client.get(
+            "/observations/fusion?max_time_delta_seconds=0.5"
+        )
+        self.assertEqual(too_short.status_code, 200)
+        self.assertEqual(too_short.json()["link_count"], 0)
+
+    def test_fusion_endpoint_rejects_invalid_thresholds_and_date_range(self):
+        self.assertEqual(
+            self.client.get("/observations/fusion?max_distance_km=0").status_code,
+            422,
+        )
+        self.assertEqual(
+            self.client.get(
+                "/observations/fusion?observed_from=2026-12-18T00:00:00Z"
+                "&observed_to=2026-12-17T00:00:00Z"
+            ).status_code,
+            422,
+        )
+
+
 if __name__ == "__main__":
     unittest.main()
