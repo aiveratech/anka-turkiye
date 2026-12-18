@@ -44,13 +44,18 @@ function makeCompareLayer(viewer,dateText){
  return viewer.imageryLayers.addImageryProvider(provider);
 }
 function copyMainCameraToCompare(){
- if(!mapViewer||!compareViewerA||!compareViewerB||compareSyncing)return;
- compareSyncing=true;
+ if(!mapViewer||!compareViewerA||!compareViewerB)return;
  const camera=mapViewer.camera;
  const destination=camera.positionWC;
  const orientation={direction:camera.directionWC,up:camera.upWC};
  compareViewerA.camera.setView({destination,orientation});
  compareViewerB.camera.setView({destination,orientation});
+}
+function syncCompareCamera(){
+ if(!compareViewerA||!compareViewerB||compareSyncing)return;
+ compareSyncing=true;
+ const camera=compareViewerA.camera;
+ compareViewerB.camera.setView({destination:camera.positionWC,orientation:{direction:camera.directionWC,up:camera.upWC}});
  compareSyncing=false;
 }
 function createCompareViewer(containerId,dateText){
@@ -74,10 +79,10 @@ function toggleCompareMode(enabled){
   const previousText=previous.toISOString().slice(0,10);
   compareDateA.value=previousText;compareDateB.value=activeImageryDate;
   compareDateA.min=earliestImageryDate;compareDateB.min=earliestImageryDate;compareDateA.max=imageryDateText;compareDateB.max=imageryDateText;
-  if(!compareViewerA){const a=createCompareViewer('compareMapA',previousText);compareViewerA=a.viewer;compareLayerA=a.layer;const b=createCompareViewer('compareMapB',activeImageryDate);compareViewerB=b.viewer;compareLayerB=b.layer;mapViewer.camera.changed.addEventListener(copyMainCameraToCompare)}
+  if(!compareViewerA){const a=createCompareViewer('compareMapA',previousText);compareViewerA=a.viewer;compareLayerA=a.layer;const b=createCompareViewer('compareMapB',activeImageryDate);compareViewerB=b.viewer;compareLayerB=b.layer;compareViewerA.camera.changed.addEventListener(syncCompareCamera)}
   else{compareLayerA=setCompareDate(compareViewerA,compareLayerA,previousText);compareLayerB=setCompareDate(compareViewerB,compareLayerB,activeImageryDate)}
   copyMainCameraToCompare();
-  if(compareStatus)compareStatus.textContent='Harita hareketini ana haritadan yönetin';
+  if(compareStatus)compareStatus.textContent='Sol haritayı hareket ettirin; sağ panel eşzamanlı izler';
  }else{
   if(compareStatus)compareStatus.textContent='Karşılaştırma kapalı';
  }
