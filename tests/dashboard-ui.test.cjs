@@ -245,3 +245,33 @@ test('Earth Watch exposes MODIS observation and geographic filters', () => {
   assert.ok(earthHtml.indexOf('modis-observation-filter.js')<earthHtml.indexOf('earth-watch.js'));
   assert.match(earthJs,/applyModisFilters/);
 });
+
+test('MODIS filtered summary counts confidence, determination, day/night, surface and extent', () => {
+  const filter=require('../modis-observation-filter.js'),modis=require('../modis-cloud-mask.js');
+  const features=[
+   {type:'Feature',geometry:{type:'Point',coordinates:[35,39]},properties:{cloud_mask_byte0:1|(3<<1)|(1<<3)|(1<<4)|(1<<6)}},
+   {type:'Feature',geometry:{type:'Point',coordinates:[36,40]},properties:{cloud_mask_byte0:1|(0<<1)|(0<<3)|(1<<4)|(3<<6)}},
+   {type:'Feature',geometry:{type:'Point',coordinates:[37,41]},properties:{cloud_mask_byte0:0}}
+  ];
+  const s=filter.summarizeFeatures(features,modis.decodeCloudMaskByte0);
+  assert.equal(s.total,3);assert.equal(s.determined,2);assert.equal(s.undetermined,1);
+  assert.equal(s.confidence['confident-clear'],1);assert.equal(s.confidence['confident-cloudy'],1);
+  assert.equal(s.dayNight.day,1);assert.equal(s.dayNight.night,2);
+  assert.deepEqual(s.bounds,{minLongitude:35,maxLongitude:37,minLatitude:39,maxLatitude:41});
+});
+
+test('MODIS CSV and GeoJSON exports preserve decoded fields and non-alignment metadata', () => {
+  const filter=require('../modis-observation-filter.js'),modis=require('../modis-cloud-mask.js');
+  const features=[{type:'Feature',geometry:{type:'Point',coordinates:[35,39]},properties:{cloud_mask_byte0:7,swath_row:2,swath_column:3,source_file:'sample.hdf'}}];
+  const csv=filter.exportCsv(features,modis.decodeCloudMaskByte0);
+  assert.match(csv,/longitude,latitude,cloud_mask_byte0/);assert.match(csv,/probably-clear/);assert.match(csv,/sample.hdf/);
+  const geo=filter.exportGeoJson(features,{source:'test'});
+  assert.equal(geo.features.length,1);assert.equal(geo.metadata.reprojected,false);assert.equal(geo.metadata.gibs_aligned,false);
+});
+
+test('Earth Watch exposes MODIS summary and filtered data exports', () => {
+ const html=fs.readFileSync(path.join(__dirname,'..','earth-watch.html'),'utf8');
+ const js=fs.readFileSync(path.join(__dirname,'..','earth-watch.js'),'utf8');
+ for(const id of ['modisSummaryTotal','modisSummaryDetermined','modisSummaryClear','modisSummaryCloudy','exportModisCsv','exportModisGeoJson'])assert.match(html,new RegExp('id="'+id+'"'));
+ assert.match(js,/exportModisCsv/);assert.match(js,/exportModisGeoJson/);assert.match(js,/summarizeFeatures/);
+});
