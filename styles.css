@@ -19,3 +19,18 @@
 /* NASA GIBS uydu görüntüsü tarih seçici */
 .imagery-date-label{font-size:8px;color:#71849a;white-space:nowrap}.filters input[type=date]{max-width:125px;border:1px solid #dce8ef;border-radius:7px;padding:6px 5px;color:#456178;font:8px Inter;background:#fff}.filters #applyImageryDate{border:1px solid #b9e5eb;border-radius:7px;background:#eaf8fa;color:#087f98;padding:7px 9px;font:700 9px Inter;cursor:pointer}
 @media(max-width:560px){.filters input[type=date]{max-width:112px}}
+
+/* Yan yana tarih karşılaştırma görünümü */
+.comparison-controls{display:flex;align-items:center;gap:9px;padding:0 16px 10px}
+#compareMode{border:1px solid #b9e5eb;border-radius:7px;background:#eaf8fa;color:#087f98;padding:7px 10px;font:700 9px Inter;cursor:pointer}
+#compareMode[aria-pressed=true]{background:#087f98;color:#fff;border-color:#087f98}
+.imagery-compare{position:absolute;inset:0;z-index:4;display:grid;grid-template-columns:1fr 1fr;background:#0a2038}
+.imagery-compare[hidden]{display:none}
+.compare-pane{position:relative;min-width:0;min-height:0;border-right:1px solid #8bb7c866}
+.compare-pane:last-child{border-right:0}
+.compare-pane label{position:absolute;z-index:7;top:9px;left:9px;padding:6px 8px;border-radius:6px;background:#071a33e8;color:#e8faff;font-size:9px}
+.compare-pane input{position:absolute;z-index:7;top:8px;right:8px;max-width:132px;padding:5px;border:1px solid #8bb7c8;border-radius:6px;background:#fff;color:#17324b;font:9px Inter}
+.compare-pane>div{position:absolute;inset:0;width:100%;height:100%}
+.compare-pane .cesium-viewer,.compare-pane .cesium-widget,.compare-pane canvas{width:100%;height:100%}
+.compare-pane .cesium-viewer-toolbar,.compare-pane .cesium-viewer-bottom{display:none}
+@media(max-width:560px){.comparison-controls{padding-left:10px}.compare-pane label{top:7px;left:6px;font-size:8px}.compare-pane input{top:30px;left:6px;right:auto;max-width:calc(100% - 12px);font-size:8px}.imagery-compare{grid-template-columns:1fr 1fr}}
