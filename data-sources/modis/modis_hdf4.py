@@ -127,3 +127,57 @@ def read_geolocation_5km(file_path: str | Path) -> dict[str, Any]:
     finally:
         if handle is not None:
             handle.end()
+
+
+def sample_cloud_mask_centers(
+    cloud_mask_byte0: list[list[int]], geolocation_rows: int, geolocation_columns: int
+) -> dict[str, Any]:
+    """Select the 1-km center pixel (3,3; one-based) for each 5-km geolocation.
+
+    MOD35_L2 geolocation is copied from the center 1-km input pixel in each
+    5x5 block. The final four across-swath 1-km pixels may be dropped, so
+    the Cloud_Mask width may exceed five times the geolocation width by 0..4.
+    This samples matching observations; it does not interpolate coordinates
+    or reproject the swath.
+    """
+    if not isinstance(geolocation_rows, int) or not isinstance(geolocation_columns, int):
+        raise ModisHdfError("Geolocation dimensions must be integers")
+    if geolocation_rows <= 0 or geolocation_columns <= 0:
+        raise ModisHdfError("Geolocation dimensions must be positive")
+    if not isinstance(cloud_mask_byte0, (list, tuple)) or not cloud_mask_byte0:
+        raise ModisHdfError("Cloud_Mask byte grid must be a non-empty 2D array")
+    if any(not isinstance(row, (list, tuple)) for row in cloud_mask_byte0):
+        raise ModisHdfError("Cloud_Mask byte grid must be two-dimensional")
+    width = len(cloud_mask_byte0[0])
+    if width == 0 or any(len(row) != width for row in cloud_mask_byte0):
+        raise ModisHdfError("Cloud_Mask rows must have a consistent non-zero width")
+    expected_rows = geolocation_rows * 5
+    minimum_width = geolocation_columns * 5
+    if len(cloud_mask_byte0) != expected_rows:
+        raise ModisHdfError("Cloud_Mask along-swath dimension is not a 5x geolocation match")
+    if not minimum_width <= width <= minimum_width + 4:
+        raise ModisHdfError("Cloud_Mask across-swath dimension has an unsupported trailing-pixel count")
+
+    sampled = []
+    for geo_row in range(geolocation_rows):
+        source_row = geo_row * 5 + 2
+        sampled.append([
+            int(cloud_mask_byte0[source_row][geo_column * 5 + 2])
+            for geo_column in range(geolocation_columns)
+        ])
+    if any(value < 0 or value > 255 for row in sampled for value in row):
+        raise ModisHdfError("Cloud_Mask contains a value outside byte range")
+    return {
+        "valid": True,
+        "byte0": sampled,
+        "rows": geolocation_rows,
+        "columns": geolocation_columns,
+        "sampling": "center-1km-pixel-3x3-per-5km-cell",
+        "source_grid": "native-modis-1km-swath",
+        "target_grid": "native-modis-5km-geolocation",
+        "georeferenced": True,
+        "alignment_status": "sampled-to-native-5km-geolocation",
+        "resampled": False,
+        "reprojected": False,
+        "trailing_across_swath_pixels_dropped": width - minimum_width,
+    }
