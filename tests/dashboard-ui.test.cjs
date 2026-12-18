@@ -352,6 +352,27 @@ test('MODIS pass comparison reports aggregate clear and cloudy percentage-point 
  assert.equal(filter.compareGranules(features,'pass-a','missing',modis.decodeCloudMaskByte0).reason,'granule-not-found');
 });
 
+test('MODIS pass comparison excludes observations outside shared bounds and handles invalid samples', () => {
+ const filter=require('../modis-observation-filter.js'),modis=require('../modis-cloud-mask.js');
+ const clear=1|(3<<1)|(1<<3)|(1<<4)|(1<<6);
+ const features=[
+  {geometry:{type:'Point',coordinates:[35,39]},properties:{granule_id:'a',cloud_mask_byte0:clear}},
+  {geometry:{type:'Point',coordinates:[35,39]},properties:{granule_id:'b',cloud_mask_byte0:clear}},
+  {geometry:{type:'Point',coordinates:[80,39]},properties:{granule_id:'a',cloud_mask_byte0:clear}},
+  {geometry:{type:'Point',coordinates:[35,39]},properties:{granule_id:'b',cloud_mask_byte0:255}},
+  {geometry:{type:'Point',coordinates:[null,39]},properties:{granule_id:'b',cloud_mask_byte0:clear}}
+ ];
+ const result=filter.compareGranules(features,'a','b',modis.decodeCloudMaskByte0,{minLatitude:38,maxLatitude:40,minLongitude:34,maxLongitude:36});
+ assert.equal(result.valid,true);
+ assert.equal(result.first.total,1);
+ assert.equal(result.second.total,2);
+ assert.equal(result.second.determined,1);
+ assert.equal(result.second.invalid,1);
+ assert.equal(result.second.clear_percent,100);
+ assert.equal(result.bounds.minLongitude,34);
+ assert.equal(filter.compareGranules(features,'a','b',modis.decodeCloudMaskByte0,{minLongitude:37,maxLongitude:36}).reason,'invalid-bounds');
+});
+
 test('Earth Watch exposes bounded aggregate MODIS pass comparison with caveat', () => {
  const html=fs.readFileSync(path.join(__dirname,'..','earth-watch.html'),'utf8');
  const js=fs.readFileSync(path.join(__dirname,'..','earth-watch.js'),'utf8');
