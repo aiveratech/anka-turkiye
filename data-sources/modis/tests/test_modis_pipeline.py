@@ -1,11 +1,12 @@
 import json
 import tempfile
 import unittest
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from unittest.mock import patch
 
 import run_modis_pipeline as pipeline
-from turkey_boundary import point_in_turkey
+from turkey_boundary import load_turkey_boundary, point_in_turkey
 
 
 def sample_boundary():
@@ -138,6 +139,67 @@ class PipelineTests(unittest.TestCase):
             self.assertEqual(result["feature_count"], 2)
             self.assertEqual(result["source_feature_count"], 3)
             self.assertFalse(result["gibs_aligned"])
+
+    def test_boundary_cache_hash_and_freshness_are_verified(self):
+        metadata = {
+            "boundaryISO": "TUR",
+            "boundaryType": "ADM0",
+            "boundaryID": "TUR-ADM0-test",
+            "simplifiedGeometryGeoJSON": "https://www.geoboundaries.org/data/snapshots/test.geojson",
+        }
+        geometry = sample_boundary()
+        with tempfile.TemporaryDirectory() as folder:
+            with patch("turkey_boundary._read_url", side_effect=[
+                json.dumps(metadata).encode(),
+                json.dumps(geometry).encode(),
+            ]) as read_url:
+                first, provenance = load_turkey_boundary(folder)
+                self.assertEqual(provenance["provider"], "geoBoundaries")
+                self.assertEqual(len(provenance["geometry_sha256"]), 64)
+                second, _ = load_turkey_boundary(folder)
+                self.assertEqual(first, second)
+                self.assertEqual(read_url.call_count, 2)
+
+            geometry_path = Path(folder) / "geoBoundaries-TUR-ADM0_simplified.geojson"
+            geometry_path.write_text('{"type":"FeatureCollection","features":[]}', encoding="utf-8")
+            with patch("turkey_boundary._read_url", side_effect=[
+                json.dumps(metadata).encode(),
+                json.dumps(geometry).encode(),
+            ]) as read_url:
+                refreshed, _ = load_turkey_boundary(folder)
+                self.assertEqual(refreshed, geometry)
+                self.assertEqual(read_url.call_count, 2)
+
+    def test_boundary_cache_expiry_and_future_timestamp_force_refresh(self):
+        metadata = {
+            "boundaryISO": "TUR",
+            "boundaryType": "ADM0",
+            "boundaryID": "TUR-ADM0-test",
+            "simplifiedGeometryGeoJSON": "https://www.geoboundaries.org/data/snapshots/test.geojson",
+        }
+        geometry = sample_boundary()
+        with tempfile.TemporaryDirectory() as folder:
+            with patch("turkey_boundary._read_url", side_effect=[
+                json.dumps(metadata).encode(), json.dumps(geometry).encode()
+            ]):
+                load_turkey_boundary(folder)
+
+            metadata_path = Path(folder) / "geoBoundaries-TUR-ADM0.metadata.json"
+            for cached_at in (
+                (datetime.now(timezone.utc) - timedelta(days=31)).isoformat(),
+                (datetime.now(timezone.utc) + timedelta(days=1)).isoformat(),
+            ):
+                with self.subTest(cached_at=cached_at):
+                    record = json.loads(metadata_path.read_text(encoding="utf-8"))
+                    record["cached_at"] = cached_at
+                    metadata_path.write_text(json.dumps(record), encoding="utf-8")
+                    with patch("turkey_boundary._read_url", side_effect=[
+                        json.dumps(metadata).encode(), json.dumps(geometry).encode()
+                    ]) as read_url:
+                        refreshed, provenance = load_turkey_boundary(folder)
+                    self.assertEqual(refreshed, geometry)
+                    self.assertEqual(read_url.call_count, 2)
+                    self.assertEqual(provenance["cache_max_age_days"], 30)
 
 
 if __name__ == "__main__":
