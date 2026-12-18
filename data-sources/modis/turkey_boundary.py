@@ -52,7 +52,11 @@ def load_turkey_boundary(cache_dir: str | Path) -> tuple[dict, dict]:
             cached_at = datetime.fromisoformat(cache_record["cached_at"])
             if cached_at.tzinfo is None:
                 raise BoundaryError("Boundary cache timestamp must include a timezone")
-            if datetime.now(timezone.utc) - cached_at.astimezone(timezone.utc) > CACHE_MAX_AGE:
+            now = datetime.now(timezone.utc)
+            normalized_cached_at = cached_at.astimezone(timezone.utc)
+            if normalized_cached_at > now:
+                raise BoundaryError("Boundary cache timestamp is in the future")
+            if now - normalized_cached_at > CACHE_MAX_AGE:
                 raise BoundaryError("Boundary cache is older than the allowed freshness window")
             if hashlib.sha256(geometry_bytes).hexdigest() != expected_hash:
                 raise BoundaryError("Boundary cache checksum mismatch")
