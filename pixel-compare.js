@@ -37,5 +37,29 @@
    threshold
   };
  }
- return {compareRgba};
+
+ function validateRasterPair(metaA,metaB){
+  if(!metaA||!metaB)return {valid:false,reason:'missing-metadata'};
+  const validDate=value=>typeof value==='string'&&/^\\d{4}-\\d{2}-\\d{2}$/.test(value)&&Number.isFinite(Date.parse(value+'T00:00:00Z'))&&new Date(Date.parse(value+'T00:00:00Z')).toISOString().slice(0,10)===value;
+  if(!validDate(metaA.date)||!validDate(metaB.date)||metaA.date===metaB.date)return {valid:false,reason:'invalid-or-identical-dates'};
+  if(!metaA.crs||metaA.crs!==metaB.crs)return {valid:false,reason:'crs-mismatch'};
+  if(!Number.isInteger(metaA.width)||!Number.isInteger(metaA.height)||metaA.width<=0||metaA.height<=0||
+     metaA.width!==metaB.width||metaA.height!==metaB.height)return {valid:false,reason:'dimension-mismatch'};
+  const bboxValid=b=>Array.isArray(b)&&b.length===4&&b.every(Number.isFinite)&&b[0]<b[2]&&b[1]<b[3];
+  if(!bboxValid(metaA.bbox)||!bboxValid(metaB.bbox))return {valid:false,reason:'invalid-extent'};
+  const tolerance=Number.isFinite(metaA.extentTolerance)&&metaA.extentTolerance>=0?metaA.extentTolerance:0;
+  if(metaA.bbox.some((v,i)=>Math.abs(v-metaB.bbox[i])>tolerance))return {valid:false,reason:'extent-mismatch'};
+  const resolutionValid=m=>Number.isFinite(m.resolutionX)&&m.resolutionX>0&&Number.isFinite(m.resolutionY)&&m.resolutionY>0;
+  if(!resolutionValid(metaA)||!resolutionValid(metaB)||
+     Math.abs(metaA.resolutionX-metaB.resolutionX)>1e-9||
+     Math.abs(metaA.resolutionY-metaB.resolutionY)>1e-9)return {valid:false,reason:'resolution-mismatch'};
+  return {valid:true,dateA:metaA.date,dateB:metaB.date,crs:metaA.crs,width:metaA.width,height:metaA.height,bbox:metaA.bbox.slice(),resolutionX:metaA.resolutionX,resolutionY:metaA.resolutionY};
+ }
+ function compareRasterPair(rasterA,rasterB,options={}){
+  const metadata=validateRasterPair(rasterA?.metadata,rasterB?.metadata);
+  if(!metadata.valid)return metadata;
+  const pixels=compareRgba(rasterA.image,rasterB.image,options);
+  return pixels.valid?{...metadata,...pixels}:{...pixels,metadata};
+ }
+ return {compareRgba,validateRasterPair,compareRasterPair};
 });
