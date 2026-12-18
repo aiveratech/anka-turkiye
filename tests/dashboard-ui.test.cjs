@@ -93,3 +93,29 @@ test('raster comparison rejects invalid and identical dates and gates pixel anal
   assert.equal(result.changedPixels, 0);
   assert.equal(result.crs, 'EPSG:3857');
 });
+
+test('pixel comparison excludes externally masked quality pixels', () => {
+  const compare = require('../pixel-compare.js');
+  const a = { width: 3, height: 1, data: new Uint8ClampedArray([
+    10, 10, 10, 255, 20, 20, 20, 255, 30, 30, 30, 255
+  ]) };
+  const b = { width: 3, height: 1, data: new Uint8ClampedArray([
+    100, 10, 10, 255, 120, 20, 20, 255, 30, 30, 30, 255
+  ]) };
+  const result = compare.compareRgba(a, b, {
+    threshold: 24, minCoverage: 0.3,
+    maskA: new Uint8Array([1, 0, 1]),
+    maskB: new Uint8Array([1, 1, 1])
+  });
+  assert.equal(result.valid, true);
+  assert.equal(result.validPixels, 2);
+  assert.equal(result.maskedPixels, 1);
+  assert.equal(result.changedPixels, 1);
+  assert.equal(result.changedPercent, 50);
+});
+
+test('pixel comparison rejects malformed external quality masks', () => {
+  const compare = require('../pixel-compare.js');
+  const image = { width: 1, height: 1, data: new Uint8ClampedArray([1, 2, 3, 255]) };
+  assert.equal(compare.compareRgba(image, image, { maskA: new Uint8Array([1, 1]) }).reason, 'invalid-mask-data');
+});
