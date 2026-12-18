@@ -332,11 +332,11 @@ test('MODIS pass comparison reports aggregate clear and cloudy percentage-point 
  const clear=1|(3<<1)|(1<<3)|(1<<4)|(1<<6);
  const cloudy=1|(0<<1)|(1<<3)|(1<<4)|(1<<6);
  const features=[
-  {properties:{granule_id:'pass-a',cloud_mask_byte0:clear}},
-  {properties:{granule_id:'pass-a',cloud_mask_byte0:clear}},
-  {properties:{granule_id:'pass-a',cloud_mask_byte0:cloudy}},
-  {properties:{granule_id:'pass-b',cloud_mask_byte0:clear}},
-  {properties:{granule_id:'pass-b',cloud_mask_byte0:cloudy}}
+  {geometry:{type:'Point',coordinates:[35,39]},properties:{granule_id:'pass-a',cloud_mask_byte0:clear}},
+  {geometry:{type:'Point',coordinates:[35.1,39.1]},properties:{granule_id:'pass-a',cloud_mask_byte0:clear}},
+  {geometry:{type:'Point',coordinates:[36,40]},properties:{granule_id:'pass-a',cloud_mask_byte0:cloudy}},
+  {geometry:{type:'Point',coordinates:[35,39]},properties:{granule_id:'pass-b',cloud_mask_byte0:clear}},
+  {geometry:{type:'Point',coordinates:[36,40]},properties:{granule_id:'pass-b',cloud_mask_byte0:cloudy}}
  ];
  const result=filter.compareGranules(features,'pass-a','pass-b',modis.decodeCloudMaskByte0);
  assert.equal(result.valid,true);
@@ -344,6 +344,10 @@ test('MODIS pass comparison reports aggregate clear and cloudy percentage-point 
  assert.equal(result.second.clear_percent,50);
  assert.ok(Math.abs(result.delta.clear_percent-(50-200/3))<1e-9);
  assert.equal(result.method,'per-granule aggregate; not pixel-aligned change detection');
+ const regional=filter.compareGranules(features,'pass-a','pass-b',modis.decodeCloudMaskByte0,{minLatitude:38,maxLatitude:39.5,minLongitude:34,maxLongitude:35.5});
+ assert.equal(regional.valid,true);assert.equal(regional.first.total,2);assert.equal(regional.second.total,1);
+ assert.equal(regional.method,'same geographic bounds; per-granule aggregate; not pixel-aligned change detection');
+ assert.equal(filter.compareGranules(features,'pass-a','pass-b',modis.decodeCloudMaskByte0,{minLatitude:95}).reason,'invalid-bounds');
  assert.equal(filter.compareGranules(features,'pass-a','pass-a',modis.decodeCloudMaskByte0).reason,'invalid-comparison');
  assert.equal(filter.compareGranules(features,'pass-a','missing',modis.decodeCloudMaskByte0).reason,'granule-not-found');
 });
@@ -354,5 +358,5 @@ test('Earth Watch exposes bounded aggregate MODIS pass comparison with caveat', 
  for(const id of ['modisCompareFirst','modisCompareSecond','compareModisGranules','modisCompareResult'])assert.match(html,new RegExp('id="'+id+'"'));
  assert.match(html,/piksel hizalı değişim/);
  assert.match(js,/compareGranules/);
- assert.match(js,/Açık oranı farkı/);
+ assert.match(js,/Açık oranı farkı/);assert.match(js,/minLatitude:\$\('modisMinLat'\)\.value/);
 });
