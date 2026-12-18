@@ -80,3 +80,6 @@ Koşulları doğrulanmayan servisler etkinleştirilmez. AFAD adapter'ı kaynak a
 - Kaynaklar: https://atmosphere-imager.gsfc.nasa.gov/products/cloud-mask/grids-mapping ve https://atmosphere-imager.gsfc.nasa.gov/products/cloud-mask/format-content
 - NASA ürün formatı: https://atmosphere-imager.gsfc.nasa.gov/products/cloud-mask/format-content
 - HDF-EOS dosya yapısı ve SDS tanımları: https://ladsweb.modaps.eosdis.nasa.gov/filespec/MODIS/4/MOD35_L2.CDL.fs
+
+- `build_geolocation_geojson`, merkez piksel örneklemesi ve 5-km Latitude/Longitude grid'i boyutları eşleştiğinde GeoJSON FeatureCollection üretir. Koordinat sırası GeoJSON standardına uygun olarak [boylam, enlem] şeklindedir. Her nokta kaynak dosya ve swath satır/sütun indeksini taşır.
+- Bu GeoJSON, MODIS'in düzensiz swath örnek noktalarını gösterir; 5-km alan poligonları veya düzenli raster hücreleri değildir. Çıktı metadata'sı CRS84 koordinat kullanımını belirtir; yeniden projeksiyon ve NASA GIBS karo hizalaması yapılmış gibi sunulmaz.
