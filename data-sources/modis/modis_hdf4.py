@@ -192,6 +192,8 @@ def parse_modis_granule_identity(source_file: str) -> dict[str, str | None]:
     if not match:
         return {"granule_id": Path(name).stem, "acquisition_date": None, "acquisition_time_utc": None}
     year, day_of_year, hhmm = match.groups()
+    if int(hhmm[:2]) > 23 or int(hhmm[2:]) > 59:
+        raise ModisHdfError("Invalid acquisition date/time in MODIS granule filename")
     try:
         instant = datetime(int(year), 1, 1, tzinfo=timezone.utc) + timedelta(
             days=int(day_of_year) - 1, hours=int(hhmm[:2]), minutes=int(hhmm[2:])
