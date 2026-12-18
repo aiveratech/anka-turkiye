@@ -265,9 +265,9 @@ test('MODIS filtered summary counts confidence, determination, day/night, surfac
 
 test('MODIS CSV and GeoJSON exports preserve decoded fields and non-alignment metadata', () => {
   const filter=require('../modis-observation-filter.js'),modis=require('../modis-cloud-mask.js');
-  const features=[{type:'Feature',geometry:{type:'Point',coordinates:[35,39]},properties:{cloud_mask_byte0:7,swath_row:2,swath_column:3,source_file:'sample.hdf'}}];
+  const features=[{type:'Feature',geometry:{type:'Point',coordinates:[35,39]},properties:{cloud_mask_byte0:7,swath_row:2,swath_column:3,granule_id:'MOD35.A2026352.1030',acquisition_date:'2026-12-18',acquisition_time_utc:'10:30',source_file:'sample.hdf'}}];
   const csv=filter.exportCsv(features,modis.decodeCloudMaskByte0);
-  assert.match(csv,/longitude,latitude,cloud_mask_byte0/);assert.match(csv,/confident-clear/);assert.ok(csv.startsWith('\uFEFF'));assert.ok(csv.includes('\r\n'));assert.match(csv,/sample.hdf/);
+  assert.match(csv,/longitude,latitude,cloud_mask_byte0/);assert.match(csv,/confident-clear/);assert.ok(csv.startsWith('\uFEFF'));assert.ok(csv.includes('\r\n'));assert.match(csv,/sample.hdf/);assert.match(csv,/granule_id/);assert.match(csv,/MOD35\.A2026352\.1030/);assert.match(csv,/2026-12-18/);assert.match(csv,/10:30/);
   const geo=filter.exportGeoJson(features,{source:'test'});
   assert.equal(geo.features.length,1);assert.equal(geo.metadata.reprojected,false);assert.equal(geo.metadata.gibs_aligned,false);
 });
