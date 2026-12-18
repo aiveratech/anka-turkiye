@@ -264,7 +264,7 @@ test('MODIS CSV and GeoJSON exports preserve decoded fields and non-alignment me
   const filter=require('../modis-observation-filter.js'),modis=require('../modis-cloud-mask.js');
   const features=[{type:'Feature',geometry:{type:'Point',coordinates:[35,39]},properties:{cloud_mask_byte0:7,swath_row:2,swath_column:3,source_file:'sample.hdf'}}];
   const csv=filter.exportCsv(features,modis.decodeCloudMaskByte0);
-  assert.match(csv,/longitude,latitude,cloud_mask_byte0/);assert.match(csv,/probably-clear/);assert.match(csv,/sample.hdf/);
+  assert.match(csv,/longitude,latitude,cloud_mask_byte0/);assert.match(csv,/confident-clear/);assert.ok(csv.startsWith('\uFEFF'));assert.ok(csv.includes('\r\n'));assert.match(csv,/sample.hdf/);
   const geo=filter.exportGeoJson(features,{source:'test'});
   assert.equal(geo.features.length,1);assert.equal(geo.metadata.reprojected,false);assert.equal(geo.metadata.gibs_aligned,false);
 });
