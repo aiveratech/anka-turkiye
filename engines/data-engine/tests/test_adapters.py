@@ -37,6 +37,7 @@ class SourceAdapterFusionTests(unittest.TestCase):
                 "acquisition_time_utc": "09:50",
                 "sampling": "center-1km-pixel-3x3-per-5km-cell",
                 "source_file": "MOD35_L2.A2026352.0950.hdf",
+                "source_sha256": "a".repeat(64),
             },
             "features": [{
                 "type": "Feature",
@@ -51,6 +52,7 @@ class SourceAdapterFusionTests(unittest.TestCase):
         self.assertEqual(result[0].source_id, "nasa-modis-mod35-l2")
         self.assertEqual(result[0].source_record_id, "MOD35_L2.A2026352.0950:2:3")
         self.assertEqual(result[0].value["cloud_mask_byte0"], 7)
+        self.assertEqual(result[0].value["source_sha256"], "a" * 64)
         self.assertEqual(result[0].observed_at.isoformat(), "2026-12-18T09:50:00+00:00")
 
     def test_afad_and_modis_records_enter_same_fusion_engine(self):
