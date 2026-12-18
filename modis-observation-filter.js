@@ -15,6 +15,7 @@
    const decoded=decoder(Number(properties.cloud_mask_byte0));
    if(!decoded?.valid)return false;
    if(options.determinedOnly===true&&!decoded.determined)return false;
+   if(options.granuleId&&options.granuleId!=='all'&&String(properties.granule_id||properties.source_file||'unknown-granule')!==options.granuleId)return false;
    if(options.confidence&&options.confidence!=='all'&&decoded.confidence!==options.confidence)return false;
    if(options.dayNight&&options.dayNight!=='all'&&decoded.dayNight!==options.dayNight)return false;
    if(options.surface&&options.surface!=='all'&&decoded.landWater!==options.surface)return false;
@@ -27,6 +28,22 @@
   return {valid:true,features:matched,total:features.length,matched:matched.length,excluded:features.length-matched.length,bounds};
  }
 
+ function summarizeGranules(features){
+  if(!Array.isArray(features))return {valid:false,granules:[]};
+  const groups=new Map();
+  for(const feature of features){
+   const p=feature?.properties||{};
+   const id=String(p.granule_id||p.source_file||'unknown-granule');
+   if(!groups.has(id))groups.set(id,{granule_id:id,acquisition_date:p.acquisition_date||null,acquisition_time_utc:p.acquisition_time_utc||null,source_file:p.source_file||null,feature_count:0});
+   groups.get(id).feature_count++;
+  }
+  const granules=[...groups.values()].sort((a,b)=>{
+   const at=a.acquisition_date&&a.acquisition_time_utc?Date.parse(a.acquisition_date+'T'+a.acquisition_time_utc+':00Z'):Infinity;
+   const bt=b.acquisition_date&&b.acquisition_time_utc?Date.parse(b.acquisition_date+'T'+b.acquisition_time_utc+':00Z'):Infinity;
+   return at-bt||a.granule_id.localeCompare(b.granule_id);
+  });
+  return {valid:true,total:features.length,granules};
+ }
  function summarizeFeatures(features,decoder){
   if(!Array.isArray(features)||typeof decoder!=='function')return {valid:false,reason:'invalid-input'};
   const summary={valid:true,total:features.length,determined:0,undetermined:0,confidence:{'confident-cloudy':0,'probably-cloudy':0,'probably-clear':0,'confident-clear':0},dayNight:{day:0,night:0},surface:{water:0,coastal:0,desert:0,land:0},bounds:null};
@@ -62,5 +79,5 @@
   if(!Array.isArray(features))throw new TypeError('Invalid MODIS feature list');
   return {type:'FeatureCollection',name:'ANKA_MODIS_filtered_observations',metadata:{...metadata,exported_at:new Date().toISOString(),feature_count:features.length,geometry_semantics:'native-5km-swath-sample-points',reprojected:false,gibs_aligned:false},features};
  }
- return {filterFeatures,summarizeFeatures,exportCsv,exportGeoJson};
+ return {filterFeatures,summarizeFeatures,summarizeGranules,exportCsv,exportGeoJson};
 });
