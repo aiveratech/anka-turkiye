@@ -340,9 +340,9 @@ test('MODIS pass comparison reports aggregate clear and cloudy percentage-point 
  ];
  const result=filter.compareGranules(features,'pass-a','pass-b',modis.decodeCloudMaskByte0);
  assert.equal(result.valid,true);
- assert.equal(result.first.clear_percent,200/3);
+ assert.ok(Math.abs(result.first.clear_percent-(200/3))<1e-9);
  assert.equal(result.second.clear_percent,50);
- assert.equal(result.delta.clear_percent,50-200/3);
+ assert.ok(Math.abs(result.delta.clear_percent-(50-200/3))<1e-9);
  assert.equal(result.method,'per-granule aggregate; not pixel-aligned change detection');
  assert.equal(filter.compareGranules(features,'pass-a','pass-a',modis.decodeCloudMaskByte0).reason,'invalid-comparison');
  assert.equal(filter.compareGranules(features,'pass-a','missing',modis.decodeCloudMaskByte0).reason,'granule-not-found');
