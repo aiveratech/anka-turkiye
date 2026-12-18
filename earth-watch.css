@@ -122,3 +122,12 @@
 .quality-findings strong{color:#087f98;font-variant-numeric:tabular-nums}
 .quality-api>p{font-size:8px;line-height:1.55;color:#788da1;margin:10px 0 0}
 @media(max-width:560px){.quality-api-stats{grid-template-columns:repeat(2,minmax(0,1fr))}}
+
+.quality-record-list{display:grid;grid-template-columns:1fr;gap:5px;width:100%;margin-top:7px}
+.quality-record-list>b{font-size:9px;color:#18334d;margin:4px 0}
+.quality-record{display:flex;justify-content:space-between;align-items:center;gap:10px;text-align:left;width:100%;padding:8px 9px;border:1px solid #e3edf2;border-radius:7px;background:#fbfdfe;color:#29445e;cursor:pointer}
+.quality-record>span{display:grid;gap:3px;min-width:0}
+.quality-record b{font-size:9px;overflow-wrap:anywhere}
+.quality-record small{font-size:8px;color:#71849a;line-height:1.4}
+.quality-record>i{font-style:normal;font-size:8px;font-weight:700;color:#087f98;white-space:nowrap}
+.quality-record:hover{border-color:#159db8;background:#f1fbfc}
