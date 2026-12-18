@@ -32,6 +32,35 @@ const comparePanel=document.getElementById('imageryCompare');
 const compareStatus=document.getElementById('compareStatus');
 const compareDateA=document.getElementById('compareDateA');
 const compareDateB=document.getElementById('compareDateB');
+const regionFocus=document.getElementById('regionFocus');
+const applyRegionFocus=document.getElementById('applyRegionFocus');
+const regionBounds={
+ turkey:[25.5,35.5,45.2,42.5],
+ marmara:[26.0,39.0,30.8,42.2],
+ ege:[26.0,36.4,30.5,40.6],
+ akdeniz:[28.0,35.5,37.5,38.5],
+ central:[30.5,37.0,36.8,40.8],
+ blacksea:[31.0,40.0,42.0,42.2],
+ east:[37.0,36.5,44.8,41.5],
+ southeast:[36.0,36.5,42.5,38.8],
+ sivas:[36.0,38.5,39.5,41.8],
+ istanbul:[27.8,40.6,29.8,41.6],
+ izmir:[26.5,37.8,28.8,39.5],
+ hatay:[35.7,35.7,37.2,37.2]
+};
+function applyRegionFocusView(){
+ const bounds=regionBounds[regionFocus?.value]||regionBounds.turkey;
+ const rectangle=Cesium.Rectangle.fromDegrees(bounds[0],bounds[1],bounds[2],bounds[3]);
+ mapViewer.camera.flyTo({destination:rectangle,duration:.7});
+ if(compareViewerA&&compareViewerB){
+  compareViewerA.camera.flyTo({destination:rectangle,duration:.7});
+  compareViewerB.camera.flyTo({destination:rectangle,duration:.7});
+ }
+ const selectedLabel=regionFocus?.selectedOptions?.[0]?.textContent||'Türkiye geneli';
+ if(compareStatus)compareStatus.textContent='Odak: '+selectedLabel+' · Kamera iki tarihte eşitlenir';
+}
+if(applyRegionFocus)applyRegionFocus.addEventListener('click',applyRegionFocusView);
+
 let compareViewerA=null,compareViewerB=null,compareLayerA=null,compareLayerB=null,compareSyncing=false;
 function setCompareDate(viewer,currentLayer,dateText){
  const next=makeCompareLayer(viewer,dateText);
