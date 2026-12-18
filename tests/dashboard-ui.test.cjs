@@ -234,6 +234,9 @@ test('MODIS observation filters combine confidence, day/night, surface and geogr
   assert.equal(result.total,3);
   assert.equal(result.matched,1);
   assert.equal(result.features[0],features[0]);
+  const determined=filter.filterFeatures(features,{determinedOnly:true},modis.decodeCloudMaskByte0);
+  assert.equal(determined.matched,2);
+  assert.ok(determined.features.every(feature=>modis.decodeCloudMaskByte0(feature.properties.cloud_mask_byte0).determined));
   assert.equal(filter.filterFeatures(features,{minLatitude:50,maxLatitude:10},modis.decodeCloudMaskByte0).reason,'latitude-order');
   assert.equal(filter.filterFeatures(features,{minLongitude:60,maxLongitude:20},modis.decodeCloudMaskByte0).reason,'longitude-order');
 });
@@ -241,7 +244,7 @@ test('MODIS observation filters combine confidence, day/night, surface and geogr
 test('Earth Watch exposes MODIS observation and geographic filters', () => {
   const earthHtml=fs.readFileSync(path.join(__dirname,'..','earth-watch.html'),'utf8');
   const earthJs=fs.readFileSync(path.join(__dirname,'..','earth-watch.js'),'utf8');
-  for(const id of ['modisConfidence','modisDayNight','modisSurface','modisMinLat','modisMaxLat','modisMinLon','modisMaxLon','resetModisFilters','modisFilterCount'])assert.match(earthHtml,new RegExp('id="'+id+'"'));
+  for(const id of ['modisConfidence','modisDeterminedOnly','modisDayNight','modisSurface','modisMinLat','modisMaxLat','modisMinLon','modisMaxLon','resetModisFilters','modisFilterCount'])assert.match(earthHtml,new RegExp('id="'+id+'"'));
   assert.ok(earthHtml.indexOf('modis-observation-filter.js')<earthHtml.indexOf('earth-watch.js'));
   assert.match(earthJs,/applyModisFilters/);
 });
