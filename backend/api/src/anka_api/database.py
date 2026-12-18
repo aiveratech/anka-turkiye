@@ -73,6 +73,54 @@ class ObservationRepository:
             )
         return dict(row)
 
+    async def upsert_source_granule(self, granule: dict[str, Any]) -> dict[str, Any]:
+        """Persist the immutable source checksum and conversion manifest for a granule."""
+        async with self._pool.acquire() as connection:
+            row = await connection.fetchrow(
+                """
+                INSERT INTO source_granules (
+                    source_id, granule_id, source_file, source_sha256, product,
+                    acquisition_at, grid, sampling, quality_status, feature_count,
+                    conversion_metadata
+                )
+                VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11::jsonb)
+                ON CONFLICT (source_id, granule_id) DO UPDATE SET
+                    source_file = EXCLUDED.source_file,
+                    source_sha256 = EXCLUDED.source_sha256,
+                    product = EXCLUDED.product,
+                    acquisition_at = EXCLUDED.acquisition_at,
+                    grid = EXCLUDED.grid,
+                    sampling = EXCLUDED.sampling,
+                    quality_status = EXCLUDED.quality_status,
+                    feature_count = EXCLUDED.feature_count,
+                    conversion_metadata = EXCLUDED.conversion_metadata,
+                    updated_at = now()
+                RETURNING source_id, granule_id, source_file, source_sha256,
+                    product, acquisition_at, grid, sampling, quality_status,
+                    feature_count, conversion_metadata, ingested_at, updated_at
+                """,
+                granule["source_id"], granule["granule_id"], granule["source_file"],
+                granule["source_sha256"], granule["product"], granule["acquisition_at"],
+                granule["grid"], granule.get("sampling"), granule["quality_status"],
+                granule["feature_count"], json.dumps(granule.get("conversion_metadata", {})),
+            )
+        return dict(row)
+
+    async def get_source_granule(self, source_id: str, granule_id: str) -> dict[str, Any] | None:
+        """Fetch a single granule provenance manifest."""
+        async with self._pool.acquire() as connection:
+            row = await connection.fetchrow(
+                """
+                SELECT source_id, granule_id, source_file, source_sha256,
+                    product, acquisition_at, grid, sampling, quality_status,
+                    feature_count, conversion_metadata, ingested_at, updated_at
+                FROM source_granules
+                WHERE source_id = $1 AND granule_id = $2
+                """,
+                source_id, granule_id,
+            )
+        return dict(row) if row else None
+
     async def list_observations(
         self,
         *,
