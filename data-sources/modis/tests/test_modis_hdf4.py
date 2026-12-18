@@ -149,6 +149,18 @@ class ModisHdfReaderTests(unittest.TestCase):
         self.assertFalse(result["metadata"]["gibs_aligned"])
         self.assertEqual(result["metadata"]["feature_count"], 2)
 
+    def test_geojson_rejects_fractional_or_boolean_cloud_mask_values(self):
+        with self.assertRaisesRegex(ModisHdfError, "values must be integers"):
+            build_geolocation_geojson([[1.5]], [[40.0]], [[30.0]])
+        with self.assertRaisesRegex(ModisHdfError, "values must be integers"):
+            build_geolocation_geojson([[True]], [[40.0]], [[30.0]])
+
+    def test_geojson_rejects_non_numeric_and_non_finite_coordinates(self):
+        with self.assertRaisesRegex(ModisHdfError, "coordinates must be numeric"):
+            build_geolocation_geojson([[1]], [["north"]], [[30.0]])
+        with self.assertRaisesRegex(ModisHdfError, "valid WGS84 range"):
+            build_geolocation_geojson([[1]], [[float("nan")]], [[30.0]])
+
     def test_geojson_rejects_grid_shape_mismatch_and_bad_coordinates(self):
         with self.assertRaisesRegex(ModisHdfError, "dimensions must match"):
             build_geolocation_geojson([[1, 2]], [[40.0]], [[30.0, 31.0]])
