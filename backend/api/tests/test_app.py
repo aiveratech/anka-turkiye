@@ -644,7 +644,7 @@ class ApiApplicationTests(unittest.TestCase):
             response = self.client.post("/observations", json={
                 "source": self.source(),
                 "record_id": f"quality-page-{index}",
-                "observed_at": datetime.now(timezone.utc).isoformat(),
+                "observed_at": "2026-12-18T12:00:00+00:00",
                 "measurement_type": "air.pm25",
                 "value": 12,
                 "quality": "verified",
@@ -657,6 +657,12 @@ class ApiApplicationTests(unittest.TestCase):
         self.assertEqual(first.status_code, 200, first.text)
         self.assertEqual(second.status_code, 200, second.text)
         first_body, second_body = first.json(), second.json()
+        repeated_first = self.client.get("/observations/quality?source_id=test-source&limit=2&offset=0")
+        self.assertEqual(repeated_first.status_code, 200, repeated_first.text)
+        self.assertEqual(
+            [row["observation"]["source_record_id"] for row in first_body["reports"]],
+            [row["observation"]["source_record_id"] for row in repeated_first.json()["reports"]],
+        )
         self.assertEqual(first_body["pagination"], {
             "offset": 0, "limit": 2, "returned": 2, "has_more": True, "next_offset": 2,
         })
