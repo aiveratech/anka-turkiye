@@ -2,13 +2,14 @@ import unittest
 from unittest.mock import AsyncMock, MagicMock, patch
 from fastapi.testclient import TestClient
 
-from anka_api.app import app, _observations, _lock
+from anka_api.app import app, _observations, _source_granules, _lock
 
 
 class ApiApplicationTests(unittest.TestCase):
     def setUp(self):
         with _lock:
             _observations.clear()
+            _source_granules.clear()
         self.client = TestClient(app)
 
     def source(self):
@@ -99,6 +100,7 @@ class ApiApplicationTests(unittest.TestCase):
                 "source_file": granule_id + ".hdf",
                 "sampling": "center-1km-pixel-3x3-per-5km-cell",
                 "quality_status": "raw-source-values-not-independent-validation",
+                "source_sha256": "a" * 64,
             },
             "features": [{
                 "type": "Feature",
@@ -114,12 +116,30 @@ class ApiApplicationTests(unittest.TestCase):
         self.assertEqual(data["source_id"], "nasa-modis-mod35-l2")
         self.assertEqual(data["stored_count"], 1)
         self.assertEqual(data["quality"], "unverified")
+        self.assertEqual(data["manifest_status"], "recorded")
+        self.assertEqual(data["source_sha256"], "a" * 64)
+        manifest = self.client.get(
+            f"/sources/{data['source_id']}/granules/{data['granule_id']}"
+        )
+        self.assertEqual(manifest.status_code, 200)
+        self.assertEqual(manifest.json()["data"]["source_sha256"], "a" * 64)
+        self.assertEqual(manifest.json()["data"]["feature_count"], 1)
+        self.assertEqual(manifest.json()["data"]["conversion_metadata"]["reprojected"], False)
         listing = self.client.get("/observations?source_id=nasa-modis-mod35-l2")
         self.assertEqual(listing.status_code, 200)
         self.assertEqual(listing.json()["count"], 1)
         observation = listing.json()["data"][0]
         self.assertEqual(observation["source_record_id"], data["granule_id"] + ":0:0")
         self.assertEqual(observation["value"]["cloud_mask_byte0"], 127)
+
+
+    def test_modis_ingestion_requires_checksum_before_storing_observations(self):
+        payload = self.modis_geojson()
+        payload["metadata"].pop("source_sha256")
+        response = self.client.post("/sources/modis/granules/ingest", json=payload)
+        self.assertEqual(response.status_code, 422)
+        listing = self.client.get("/observations?source_id=nasa-modis-mod35-l2")
+        self.assertEqual(listing.json()["count"], 0)
 
     def test_modis_granule_ingestion_rejects_wrong_product(self):
         payload = self.modis_geojson()

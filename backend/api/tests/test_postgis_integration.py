@@ -31,6 +31,7 @@ class PostGisRepositoryTests(unittest.IsolatedAsyncioTestCase):
     async def asyncTearDown(self):
         async with self.pool.acquire() as connection:
             await connection.execute("DELETE FROM observations WHERE source_id = $1", self.source_id)
+            await connection.execute("DELETE FROM source_granules WHERE source_id = $1", self.source_id)
             await connection.execute("DELETE FROM data_sources WHERE source_id = $1", self.source_id)
         await self.pool.close()
 
@@ -178,6 +179,31 @@ class PostGisRepositoryTests(unittest.IsolatedAsyncioTestCase):
             [{"province": "Sivas", "date": "2026-12-17", "event_count": 1}],
         )
 
+
+    async def test_source_granule_manifest_upsert_and_lookup(self):
+        manifest = {
+            "source_id": self.source_id,
+            "granule_id": "MOD35_L2.A2026352.1010.061.test",
+            "source_file": "MOD35_L2.A2026352.1010.061.test.hdf",
+            "source_sha256": "a" * 64,
+            "product": "MOD35_L2",
+            "acquisition_at": datetime(2026, 12, 18, 10, 10, tzinfo=timezone.utc),
+            "grid": "native-modis-5km-swath",
+            "sampling": "center-1km-pixel-3x3-per-5km-cell",
+            "quality_status": "raw-source-values-not-independent-validation",
+            "feature_count": 12,
+            "conversion_metadata": {"reprojected": False, "gibs_aligned": False},
+        }
+        first = await self.repository.upsert_source_granule(manifest)
+        second = await self.repository.upsert_source_granule({**manifest, "feature_count": 13})
+        self.assertEqual(first["granule_id"], second["granule_id"])
+        self.assertEqual(second["feature_count"], 13)
+        stored = await self.repository.get_source_granule(
+            self.source_id, manifest["granule_id"]
+        )
+        self.assertIsNotNone(stored)
+        self.assertEqual(stored["source_sha256"], "a" * 64)
+        self.assertEqual(stored["conversion_metadata"]["reprojected"], False)
 
 
 if __name__ == "__main__":
