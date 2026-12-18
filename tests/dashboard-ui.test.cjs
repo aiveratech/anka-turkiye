@@ -390,7 +390,7 @@ test('Earth Watch exposes bounded aggregate MODIS pass comparison with caveat', 
  assert.match(earthJs,/limit:'500'/);
  assert.match(earthJs,/max_distance_km:'25'/);
  assert.match(earthJs,/max_time_delta_seconds:'3600'/);
- assert.match(earthJs,/cross-source/);
+ assert.match(earthJs,/Kaynaklar arası gözlem/);
  assert.match(earthJs,/nedensellik veya risk tahmini değildir/);
  assert.match(earthJs,/fusionObservationIndex/);
 });
