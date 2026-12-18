@@ -83,3 +83,13 @@ Koşulları doğrulanmayan servisler etkinleştirilmez. AFAD adapter'ı kaynak a
 
 - `build_geolocation_geojson`, merkez piksel örneklemesi ve 5-km Latitude/Longitude grid'i boyutları eşleştiğinde GeoJSON FeatureCollection üretir. Koordinat sırası GeoJSON standardına uygun olarak [boylam, enlem] şeklindedir. Her nokta kaynak dosya ve swath satır/sütun indeksini taşır.
 - Bu GeoJSON, MODIS'in düzensiz swath örnek noktalarını gösterir; 5-km alan poligonları veya düzenli raster hücreleri değildir. Çıktı metadata'sı CRS84 koordinat kullanımını belirtir; yeniden projeksiyon ve NASA GIBS karo hizalaması yapılmış gibi sunulmaz.
+
+
+### MOD35_L2 HDF4 → GeoJSON tek komut akışı
+
+- `data-sources/modis/convert_mod35.py`, yerel bir Terra MODIS MOD35_L2 HDF4 granülünü tek komutla GeoJSON'a dönüştürür:
+  `python data-sources/modis/convert_mod35.py INPUT.hdf OUTPUT.geojson`
+- HDF4 desteği için önce `python -m pip install -e "data-sources/modis[hdf4]"` kurulmalıdır. Bu komut dosyayı indirmez; giriş HDF4 dosyası kullanıcının yerel makinesinde bulunmalıdır.
+- İş akışı Cloud_Mask byte 0, 5-km Latitude/Longitude SDS'leri, 5×5 merkez piksel örneklemesi ve GeoJSON üretimini ardışık çalıştırır. Çıktı dosyası geçici dosyaya yazılır ve işlem başarılı olursa atomik olarak hedefe taşınır.
+- GeoJSON metadata'sı ürün, sensör, kaynak dosya, örnekleme yöntemi, 5-km nadir çözünürlüğü, kuyruk piksel sayısı ve kalite uyarısını taşır. Ham byte değerleri bağımsız doğrulanmış bulut sınıfı veya afet tespiti değildir; GIBS hizalaması ve yeniden projeksiyon yapılmaz.
+- Dönüştürme testi HDF4 API'sini taklit eden fixture kullanır; gerçek bir NASA HDF4 granülüyle uçtan uca doğrulama henüz yapılmamıştır.
