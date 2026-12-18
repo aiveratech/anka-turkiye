@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import json
 import hashlib
+import math
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from urllib.parse import urlsplit
@@ -24,7 +25,13 @@ class BoundaryError(RuntimeError):
 
 def _read_url(url: str, *, limit: int) -> bytes:
     parsed = urlsplit(url)
-    if parsed.scheme != "https" or parsed.hostname != ALLOWED_HOST or parsed.username or parsed.password:
+    if (
+        parsed.scheme != "https"
+        or parsed.hostname != ALLOWED_HOST
+        or parsed.port not in (None, 443)
+        or parsed.username
+        or parsed.password
+    ):
         raise BoundaryError("Boundary source URL is not an approved geoBoundaries HTTPS URL")
     request = Request(url, headers={"User-Agent": "ANKA-Turkey/1.0", "Accept": "application/json, application/geo+json"})
     try:
@@ -77,7 +84,14 @@ def load_turkey_boundary(cache_dir: str | Path) -> tuple[dict, dict]:
     if not isinstance(download_url, str):
         raise BoundaryError("geoBoundaries metadata has no simplified GeoJSON URL")
     parsed = urlsplit(download_url)
-    if parsed.scheme != "https" or parsed.hostname != ALLOWED_HOST or not parsed.path.startswith("/data/snapshots/"):
+    if (
+        parsed.scheme != "https"
+        or parsed.hostname != ALLOWED_HOST
+        or parsed.port not in (None, 443)
+        or parsed.username
+        or parsed.password
+        or not parsed.path.startswith("/data/snapshots/")
+    ):
         raise BoundaryError("geoBoundaries geometry URL is not an approved snapshot URL")
     try:
         geometry = json.loads(_read_url(download_url, limit=MAX_BOUNDARY_BYTES).decode("utf-8"))
@@ -127,10 +141,40 @@ def _validate_boundary(geojson: dict, metadata: dict) -> None:
         raise BoundaryError("Turkey ADM0 boundary contains no features")
     if metadata.get("boundaryISO") != "TUR" or metadata.get("boundaryType") != "ADM0":
         raise BoundaryError("Boundary metadata does not identify Turkey ADM0")
-    if not any(_polygon_parts((feature.get("geometry") or {}).get("type"),
-                              (feature.get("geometry") or {}).get("coordinates"))
-               for feature in features if isinstance(feature, dict)):
+    polygons = [
+        polygon
+        for feature in features if isinstance(feature, dict)
+        for polygon in _polygon_parts(
+            (feature.get("geometry") or {}).get("type"),
+            (feature.get("geometry") or {}).get("coordinates"),
+        )
+    ]
+    if not polygons:
         raise BoundaryError("Turkey ADM0 boundary has no supported polygon geometry")
+    for polygon in polygons:
+        if not isinstance(polygon, list) or not polygon:
+            raise BoundaryError("Boundary polygon must contain an outer ring")
+        for ring in polygon:
+            if not isinstance(ring, list) or len(ring) < 4:
+                raise BoundaryError("Boundary rings must contain at least four positions")
+            positions = []
+            for position in ring:
+                if not isinstance(position, (list, tuple)) or len(position) < 2:
+                    raise BoundaryError("Boundary positions must contain longitude and latitude")
+                try:
+                    longitude, latitude = float(position[0]), float(position[1])
+                except (TypeError, ValueError, OverflowError) as exc:
+                    raise BoundaryError("Boundary coordinates must be numeric") from exc
+                if (
+                    not math.isfinite(longitude)
+                    or not math.isfinite(latitude)
+                    or not -180 <= longitude <= 180
+                    or not -90 <= latitude <= 90
+                ):
+                    raise BoundaryError("Boundary coordinates are outside valid WGS84 ranges")
+                positions.append((longitude, latitude))
+            if positions[0] != positions[-1]:
+                raise BoundaryError("Boundary rings must be closed")
 
 
 def _polygon_parts(kind, coordinates):
