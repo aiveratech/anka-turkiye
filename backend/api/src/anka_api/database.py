@@ -95,6 +95,7 @@ class ObservationRepository:
                     feature_count = EXCLUDED.feature_count,
                     conversion_metadata = EXCLUDED.conversion_metadata,
                     updated_at = now()
+                WHERE source_granules.source_sha256 = EXCLUDED.source_sha256
                 RETURNING source_id, granule_id, source_file, source_sha256,
                     product, acquisition_at, grid, sampling, quality_status,
                     feature_count, conversion_metadata, ingested_at, updated_at
@@ -104,6 +105,8 @@ class ObservationRepository:
                 granule["grid"], granule.get("sampling"), granule["quality_status"],
                 granule["feature_count"], json.dumps(granule.get("conversion_metadata", {})),
             )
+        if row is None:
+            raise ValueError("granule identity already exists with a different source_sha256")
         return dict(row)
 
     async def ingest_source_granule(
