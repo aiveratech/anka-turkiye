@@ -785,6 +785,44 @@ async def earthquake_timeline(
     }
 
 
+@app.get("/sources/status")
+async def source_observability_status(request: Request):
+    """Report ANKA-stored coverage; does not probe upstream providers."""
+    repository = getattr(request.app.state, "repository", None)
+    if repository is not None:
+        stored = await repository.source_observability()
+    else:
+        with _lock:
+            rows = [dict(x) for x in _observations]
+            manifests = [dict(x) for x in _source_granules.values()]
+        stored = {}
+        for source_id in ("afad-earthquake", "nasa-modis-mod35-l2"):
+            selected = [x for x in rows if x.get("source_id") == source_id]
+            selected_manifests = [x for x in manifests if x.get("source_id") == source_id]
+            observed = [_parse_observed_at(x["observed_at"]) for x in selected]
+            ingested = [_parse_observed_at(x["ingested_at"]) for x in selected if x.get("ingested_at")]
+            manifest_times = [_parse_observed_at(x["ingested_at"]) for x in selected_manifests if x.get("ingested_at")]
+            stored[source_id] = {"record_count": len(selected), "newest_observed_at": max(observed) if observed else None,
+                "last_ingested_at": max(ingested) if ingested else None, "granule_count": len(selected_manifests),
+                "manifest_last_ingested_at": max(manifest_times) if manifest_times else None}
+    data = []
+    for source_id, label in (("afad-earthquake", "AFAD Deprem"), ("nasa-modis-mod35-l2", "NASA MODIS")):
+        item = dict(stored.get(source_id) or {})
+        for key in ("newest_observed_at", "last_ingested_at", "manifest_last_ingested_at"):
+            value = item.get(key)
+            if isinstance(value, datetime):
+                item[key] = value.astimezone(timezone.utc).isoformat().replace("+00:00", "Z")
+        count = int(item.get("record_count") or 0)
+        granule_count = int(item.get("granule_count") or 0) if source_id == "nasa-modis-mod35-l2" else None
+        data.append({"source_id": source_id, "label": label, "stored_record_count": count,
+            "newest_observed_at": item.get("newest_observed_at"), "last_ingested_at": item.get("last_ingested_at"),
+            "granule_manifest_count": granule_count, "manifest_last_ingested_at": item.get("manifest_last_ingested_at"),
+            "status": "has_stored_data" if count or (granule_count or 0) else "no_stored_data"})
+    return {"data": data, "status_scope": "local_storage_only",
+        "notice": "Bu uç nokta ANKA'da saklanan kayıtları gösterir; AFAD veya NASA servislerine anlık bağlantı testi yapmaz.",
+        "request_id": request.state.request_id}
+
+
 @app.get("/sources/afad/earthquakes/coverage")
 async def afad_earthquake_archive_coverage(request: Request):
     """Describe stored AFAD archive coverage; this is not a completeness guarantee."""
