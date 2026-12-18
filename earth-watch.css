@@ -68,3 +68,12 @@
 #clearModisGeoJson{border:1px solid #dce8ef;border-radius:7px;background:#fff;color:#526b80;padding:7px 9px;font:600 9px Inter;cursor:pointer}
 #clearModisGeoJson:disabled{opacity:.45;cursor:not-allowed}
 @media(max-width:560px){#modisGeoJsonStatus{width:100%;max-width:none}.modis-upload,#clearModisGeoJson{font-size:8px;padding:6px 7px}}
+
+/* MODIS observation filters */
+.modis-filters{display:flex;flex-wrap:wrap;align-items:end;gap:7px;padding:0 15px 12px}
+.modis-filters label{display:flex;flex-direction:column;gap:4px;font-size:8px;font-weight:700;color:#71849a}
+.modis-filters select,.modis-filters input{width:112px;max-width:100%;border:1px solid #dce6ee;border-radius:6px;padding:6px;color:#29445e;background:#fff;font:9px Inter}
+.modis-filters input{width:78px}
+.modis-filters button{border:1px solid #b9e5eb;border-radius:7px;background:#eaf8fa;color:#087f98;padding:7px 9px;font:700 9px Inter;cursor:pointer}
+#modisFilterCount{font-size:9px;color:#087f98;font-weight:700}
+@media(max-width:560px){.modis-filters{gap:6px}.modis-filters label{flex:1 1 42%}.modis-filters select{width:100%}}
