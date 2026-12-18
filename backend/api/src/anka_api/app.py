@@ -127,10 +127,16 @@ def _validate_date_range(observed_from: datetime | None, observed_to: datetime |
 async def lifespan(application: FastAPI):
     database_url = os.getenv("DATABASE_URL")
     application.state.repository = None
+    application.state.database_status = "not_configured"
     if database_url:
-        pool = await asyncpg.create_pool(database_url, min_size=1, max_size=10)
-        application.state.pool = pool
-        application.state.repository = ObservationRepository(pool)
+        try:
+            pool = await asyncpg.create_pool(database_url, min_size=1, max_size=10)
+            application.state.pool = pool
+            application.state.repository = ObservationRepository(pool)
+            application.state.database_status = "connected"
+        except Exception:
+            # Keep liveness available, but expose the failed database dependency.
+            application.state.database_status = "unavailable"
     try:
         yield
     finally:
@@ -193,7 +199,7 @@ async def http_error_handler(request: Request, exc: HTTPException):
 @app.get("/health")
 async def health(request: Request):
     repository = getattr(request.app.state, "repository", None)
-    database_status = "not_configured"
+    database_status = getattr(request.app.state, "database_status", "not_configured")
     if repository is not None:
         try:
             async with request.app.state.pool.acquire() as connection:
@@ -201,13 +207,49 @@ async def health(request: Request):
             database_status = "connected"
         except Exception:
             database_status = "unavailable"
-    status = "healthy" if database_status in {"connected", "not_configured"} else "degraded"
+    status = "healthy" if database_status == "connected" else "degraded"
     return {
         "status": status,
         "service": "anka-backend-api",
         "version": app.version,
         "database": database_status,
+        "database_configured": database_status != "not_configured",
         "timestamp": datetime.now(timezone.utc).isoformat().replace("+00:00", "Z"),
+    }
+
+
+@app.get("/ready")
+async def readiness(request: Request):
+    """Return 503 until the configured PostGIS database is reachable."""
+    repository = getattr(request.app.state, "repository", None)
+    if repository is None:
+        return JSONResponse(
+            status_code=503,
+            content={
+                "status": "not_ready",
+                "service": "anka-backend-api",
+                "database": getattr(request.app.state, "database_status", "not_configured"),
+                "request_id": request.state.request_id,
+            },
+        )
+    try:
+        async with request.app.state.pool.acquire() as connection:
+            await connection.fetchval("SELECT 1")
+    except Exception:
+        return JSONResponse(
+            status_code=503,
+            content={
+                "status": "not_ready",
+                "service": "anka-backend-api",
+                "database": "unavailable",
+                "request_id": request.state.request_id,
+            },
+        )
+    return {
+        "status": "ready",
+        "service": "anka-backend-api",
+        "database": "connected",
+        "request_id": request.state.request_id,
     }
 
 
