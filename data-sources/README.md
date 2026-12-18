@@ -66,3 +66,12 @@ Koşulları doğrulanmayan servisler etkinleştirilmez. AFAD adapter'ı kaynak a
 - Bu giriş fonksiyonu HDF/HDF-EOS dosyası açmaz, SDS seçmez veya swath geolocation üretmez. Bayt dizisinin doğru SDS'den ve doğru ürün alanından çıkarılmış olması çağıranın sorumluluğundadır.
 - `validateSwathAlignment` tarih, CRS, raster boyutu, bounding box ve çözünürlüğün birebir uyumunu zorunlu tutar. Uyumsuz swath ile GIBS görüntüsü maskeleme analizine alınmaz.
 - MOD35_L2 swath geometrisi genellikle GIBS XYZ/WMTS karo grid'iyle aynı değildir. Bu nedenle bu sürümde gerçek MODIS maskesi GIBS RGB görüntüsüne otomatik uygulanmaz; ortak grid'e yeniden örnekleme ve geolocation dönüşümü sonraki entegrasyon işidir.
+
+### HDF-EOS4 dosyasından gerçek Cloud_Mask SDS okuma
+
+- `data-sources/modis/modis_hdf4.py` modülü, NASA MOD35_L2 HDF4 dosyasındaki `Cloud_Mask` SDS'ini `pyhdf` ile açar ve her pikselin altı baytlık kaydından ilk baytı çıkarır.
+- HDF4 okuma bağımlılığı isteğe bağlıdır: `pip install -e "data-sources/modis[hdf4]"`.
+- Modül dosyanın gerçekten mevcut olmasını, SDS'in üç boyutlu olmasını, ilk boyutun 6 olmasını ve piksel değerlerinin byte aralığında kalmasını doğrular.
+- Çıktı açıkça `georeferenced: false` ve `alignment_status: not-aligned` olarak işaretlenir. Bunun nedeni MOD35_L2 Cloud_Mask'ın 1 km, Latitude/Longitude SDS'lerinin ise 5 km çözünürlükte olmasıdır. Geolocation/interpolation ve ortak harita grid'ine dönüştürme henüz bu adaptörde yapılmaz.
+- NASA ürün formatı: https://atmosphere-imager.gsfc.nasa.gov/products/cloud-mask/format-content
+- HDF-EOS dosya yapısı ve SDS tanımları: https://ladsweb.modaps.eosdis.nasa.gov/filespec/MODIS/4/MOD35_L2.CDL.fs
