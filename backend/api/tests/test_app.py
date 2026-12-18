@@ -610,5 +610,60 @@ class ApiApplicationTests(unittest.TestCase):
         self.assertIn("anlık bağlantı testi yapmaz", body["notice"])
 
 
+    def test_observation_quality_endpoint_reports_partial_records(self):
+        from datetime import datetime, timezone
+        observed_at = datetime.now(timezone.utc).isoformat()
+        response = self.client.post("/observations", json={
+            "source": self.source(),
+            "record_id": "quality-partial-1",
+            "observed_at": observed_at,
+            "measurement_type": "air.pm25",
+            "value": 12,
+            "quality": "unverified",
+        })
+        self.assertEqual(response.status_code, 201)
+        quality = self.client.get("/observations/quality?source_id=test-source")
+        self.assertEqual(quality.status_code, 200, quality.text)
+        body = quality.json()
+        self.assertEqual(body["total"], 1)
+        self.assertEqual(body["assessment_counts"]["partial"], 1)
+        report = body["reports"][0]
+        self.assertEqual(report["source_quality"], "unverified")
+        codes = {finding["code"] for finding in report["findings"]}
+        self.assertIn("missing_coordinates", codes)
+        self.assertIn("source_quality_not_verified", codes)
+        self.assertIn("bilimsel doğrulama", body["notice"])
+
+    def test_observation_quality_endpoint_filters_and_validates_parameters(self):
+        from datetime import datetime, timezone
+        self.client.post("/observations", json={
+            "source": self.source(),
+            "record_id": "quality-filter-1",
+            "observed_at": datetime.now(timezone.utc).isoformat(),
+            "measurement_type": "air.pm25",
+            "value": 12,
+            "quality": "verified",
+            "longitude": 37.0,
+            "latitude": 39.0,
+        })
+        filtered = self.client.get(
+            "/observations/quality?measurement_type=air.pm25&max_age_seconds=3600"
+        )
+        self.assertEqual(filtered.status_code, 200)
+        self.assertEqual(filtered.json()["total"], 1)
+        self.assertEqual(filtered.json()["assessment_counts"]["complete"], 1)
+        self.assertEqual(
+            self.client.get("/observations/quality?max_age_seconds=-1").status_code,
+            422,
+        )
+        self.assertEqual(
+            self.client.get(
+                "/observations/quality?observed_from=2026-12-18T00:00:00Z"
+                "&observed_to=2026-12-17T00:00:00Z"
+            ).status_code,
+            422,
+        )
+
+
 if __name__ == "__main__":
     unittest.main()

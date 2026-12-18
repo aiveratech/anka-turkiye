@@ -20,6 +20,7 @@ from anka_data.models import DataQuality, Observation, SourceMetadata
 from anka_data.fusion import FusionError, correlate_observations
 from anka_data.normalize import DataValidationError, normalize_observation
 from anka_data.adapters import MODIS_METADATA, adapt_modis_geojson
+from anka_data.quality import assess_observations_quality
 from anka_api.database import ObservationRepository
 from afad_source import AFAD_SOURCE, AfadEarthquakeClient, AfadSourceError
 
@@ -1022,6 +1023,70 @@ def _stored_observation_to_canonical(item: dict) -> Observation:
         quality=DataQuality(item.get("quality", "unverified")),
         license_ref=item["license_ref"],
     )
+
+
+@app.get("/observations/quality")
+async def observation_quality(
+    request: Request,
+    source_id: str | None = None,
+    measurement_type: str | None = None,
+    observed_from: datetime | None = Query(default=None, description="Inclusive ISO-8601 timestamp with timezone"),
+    observed_to: datetime | None = Query(default=None, description="Inclusive ISO-8601 timestamp with timezone"),
+    max_age_seconds: float = Query(default=86400.0, ge=0, le=31536000),
+    future_tolerance_seconds: float = Query(default=300.0, ge=0, le=86400),
+    limit: int = Query(default=500, ge=1, le=500),
+):
+    """Assess completeness and freshness of stored observations; not scientific validation."""
+    _validate_date_range(observed_from, observed_to)
+    repository = getattr(request.app.state, "repository", None)
+    if repository is not None:
+        rows = await repository.list_observations(
+            source_id=source_id,
+            measurement_type=measurement_type,
+            observed_from=observed_from,
+            observed_to=observed_to,
+            limit=limit,
+        )
+    else:
+        with _lock:
+            rows = [dict(item) for item in _observations]
+        rows = [
+            item for item in rows
+            if (source_id is None or item.get("source_id") == source_id)
+            and (measurement_type is None or item.get("measurement_type") == measurement_type)
+            and (observed_from is None or _parse_observed_at(item["observed_at"]) >= observed_from)
+            and (observed_to is None or _parse_observed_at(item["observed_at"]) <= observed_to)
+        ]
+        rows.sort(key=lambda item: _parse_observed_at(item["observed_at"]), reverse=True)
+        rows = rows[:limit]
+
+    try:
+        canonical = [_stored_observation_to_canonical(item) for item in rows]
+        result = assess_observations_quality(
+            canonical,
+            as_of=datetime.now(timezone.utc),
+            max_age_seconds=max_age_seconds,
+            future_tolerance_seconds=future_tolerance_seconds,
+        )
+    except (ValueError, TypeError, KeyError) as error:
+        raise HTTPException(status_code=422, detail=f"stored observations cannot be quality-assessed: {error}") from error
+
+    result["filters"] = {
+        "source_id": source_id,
+        "measurement_type": measurement_type,
+        "observed_from": observed_from.astimezone(timezone.utc).isoformat().replace("+00:00", "Z") if observed_from else None,
+        "observed_to": observed_to.astimezone(timezone.utc).isoformat().replace("+00:00", "Z") if observed_to else None,
+        "max_age_seconds": max_age_seconds,
+        "future_tolerance_seconds": future_tolerance_seconds,
+        "limit": limit,
+    }
+    result["request_id"] = request.state.request_id
+    result["notice"] = (
+        "Bu değerlendirme kayıt bütünlüğü, koordinat ve zaman tutarlılığı kontrolleridir; "
+        "bağımsız bilimsel doğrulama, olay etkisi veya risk tahmini değildir. "
+        "Yalnızca ANKA'da saklanan ve sorgu limitine giren kayıtları kapsar."
+    )
+    return result
 
 
 @app.get("/observations/fusion")
