@@ -87,3 +87,6 @@
 .modis-export button{border:1px solid #b9e5eb;border-radius:7px;background:#eaf8fa;color:#087f98;padding:7px 9px;font:700 8px Inter;cursor:pointer}
 .modis-export button:disabled{opacity:.45;cursor:not-allowed}
 @media(max-width:680px){.modis-analysis{grid-template-columns:repeat(2,minmax(0,1fr))}.modis-export{grid-column:1/-1}}
+
+.modis-filters .modis-check{display:flex;flex-direction:row;align-items:center;gap:6px;padding:7px 9px;border:1px solid #dce6ee;border-radius:6px;background:#f7fbfd;color:#29445e}
+.modis-filters .modis-check input{width:auto;margin:0;accent-color:#087f98}
