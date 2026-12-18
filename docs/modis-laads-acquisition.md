@@ -59,3 +59,29 @@ opt-in test described in [modis-real-granule-testing.md](modis-real-granule-test
 - Discovery is bounded to a date interval, Turkey bounding box, and result cap.
 - Downloads are one granule at a time with a byte ceiling and integrity checks.
 - No automatic scheduler or unattended bulk archive download is enabled.
+
+## One-granule end-to-end pipeline
+
+The operator-invoked pipeline below performs at most one discovery result per run:
+LAADS discovery → bounded HDF4 download → local HDF4/GeoJSON conversion →
+source SHA-256 provenance → optional POST to the existing ANKA ingestion API.
+
+```bash
+export ANKA_LAADS_TOKEN="your-token"
+PYTHONPATH=data-sources/modis python data-sources/modis/run_modis_pipeline.py \
+  --start 2026-12-17 --end 2026-12-18 \
+  --output-dir data/modis \
+  --api-url https://your-anka-api.example
+```
+
+Omit `--api-url` to download and convert one granule without submitting it.
+For local development, `--api-url http://localhost:8000` is also accepted.
+The pipeline does not retry POST requests, schedule itself, or ingest more than
+one granule per invocation. The backend's current MODIS endpoint records the
+granule manifest and observations atomically, but its ingestion-run history is
+not yet connected to this client workflow.
+
+A successful synthetic/unit test is not evidence of a successful live NASA
+download. Live operation still requires a valid LAADS token, a real granule,
+working HDF4 dependencies, and an accessible ANKA API. The first real run
+should be performed manually and its returned request ID and manifest checked.
