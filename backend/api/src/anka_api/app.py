@@ -24,6 +24,7 @@ from afad_source import AFAD_SOURCE, AfadEarthquakeClient, AfadSourceError
 
 
 _observations: list[dict] = []
+_source_granules: dict[tuple[str, str], dict] = {}
 _lock = RLock()
 
 
@@ -310,19 +311,82 @@ async def ingest_modis_granule(payload: dict, request: Request):
         stored_count += 1
 
     metadata = payload.get("metadata", {})
+    granule_id = metadata["granule_id"]
+    source_sha256 = metadata.get("source_sha256")
+    if not isinstance(source_sha256, str) or len(source_sha256) != 64:
+        raise HTTPException(status_code=422, detail="MODIS ingestion requires source_sha256 for granule provenance")
+    try:
+        acquisition_at = datetime.strptime(
+            f"{metadata['acquisition_date']}T{metadata['acquisition_time_utc']}",
+            "%Y-%m-%dT%H:%M",
+        ).replace(tzinfo=timezone.utc)
+    except (KeyError, TypeError, ValueError) as error:
+        raise HTTPException(status_code=422, detail="invalid MODIS acquisition timestamp") from error
+    manifest = {
+        "source_id": MODIS_METADATA.source_id,
+        "granule_id": granule_id,
+        "source_file": metadata.get("source_file") or f"{granule_id}.hdf",
+        "source_sha256": source_sha256,
+        "product": metadata["product"],
+        "acquisition_at": acquisition_at,
+        "grid": metadata["grid"],
+        "sampling": metadata.get("sampling"),
+        "quality_status": metadata.get("quality_status", "unverified"),
+        "feature_count": len(features),
+        "conversion_metadata": {
+            key: metadata[key] for key in (
+                "sensor", "source_dataset", "cloud_mask_byte_index",
+                "grid_resolution_km_at_nadir", "reprojected", "gibs_aligned",
+                "trailing_across_swath_pixels_dropped",
+            ) if key in metadata
+        },
+    }
+    if repository is not None:
+        saved_manifest = await repository.upsert_source_granule(manifest)
+    else:
+        saved_manifest = {
+            **manifest,
+            "ingested_at": datetime.now(timezone.utc),
+            "updated_at": datetime.now(timezone.utc),
+        }
+        with _lock:
+            _source_granules[(manifest["source_id"], granule_id)] = saved_manifest
     return {
         "data": {
             "source_id": MODIS_METADATA.source_id,
-            "granule_id": metadata.get("granule_id"),
-            "source_file": metadata.get("source_file"),
+            "granule_id": granule_id,
+            "source_file": manifest["source_file"],
+            "source_sha256": source_sha256,
             "feature_count": len(features),
             "stored_count": stored_count,
+            "manifest_status": "recorded",
             "quality": "unverified",
             "ingestion_mode": "converted-geojson",
         },
         "request_id": request.state.request_id,
         "notice": "MODIS Cloud_Mask byte0 ham kaynak değeridir; bağımsız bilimsel doğrulama veya bulut sınıfı yorumu değildir. Bu uç nokta HDF4 dosyasını indirmez ya da dönüştürmez; dönüştürülmüş native-swath GeoJSON kabul eder.",
     }
+
+
+@app.get("/sources/{source_id}/granules/{granule_id}")
+async def get_source_granule(source_id: str, granule_id: str, request: Request):
+    """Return the persisted source and conversion manifest for one granule."""
+    repository = getattr(request.app.state, "repository", None)
+    if repository is not None:
+        manifest = await repository.get_source_granule(source_id, granule_id)
+    else:
+        with _lock:
+            manifest = _source_granules.get((source_id, granule_id))
+    if manifest is None:
+        raise HTTPException(status_code=404, detail="source granule manifest not found")
+    result = dict(manifest)
+    for key in ("acquisition_at", "ingested_at", "updated_at"):
+        value = result.get(key)
+        if isinstance(value, datetime):
+            result[key] = value.astimezone(timezone.utc).isoformat().replace("+00:00", "Z")
+    if isinstance(result.get("conversion_metadata"), str):
+        result["conversion_metadata"] = json.loads(result["conversion_metadata"])
+    return {"data": result, "request_id": request.state.request_id}
 
 
 @app.get("/observations")
