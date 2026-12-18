@@ -119,3 +119,25 @@ test('pixel comparison rejects malformed external quality masks', () => {
   const image = { width: 1, height: 1, data: new Uint8ClampedArray([1, 2, 3, 255]) };
   assert.equal(compare.compareRgba(image, image, { maskA: new Uint8Array([1, 1]) }).reason, 'invalid-mask-data');
 });
+
+test('quality mask descriptors distinguish missing data from cloud and shadow masks', () => {
+  const compare = require('../pixel-compare.js');
+  const noData = compare.createQualityMaskDescriptor('NASA GIBS MODIS_Terra_Data_No_Data', 'no-data');
+  assert.equal(noData.valid, true);
+  assert.equal(noData.claimsCloudDetection, false);
+  assert.match(noData.description, /bulut tespiti yapmaz/);
+  assert.equal(compare.createQualityMaskDescriptor('NASA GIBS', 'no-data', { claimsCloudDetection: true }).reason, 'no-data-is-not-cloud-mask');
+  assert.equal(compare.createQualityMaskDescriptor('NASA MOD35_L2', 'cloud-shadow').claimsCloudDetection, true);
+  assert.equal(compare.createQualityMaskDescriptor('unknown', 'invented-mask').reason, 'unsupported-mask-kind');
+});
+
+test('quality masks combine conservatively and report excluded coverage', () => {
+  const compare = require('../pixel-compare.js');
+  const result = compare.combineQualityMasks(new Uint8Array([1, 0, 1, 1]), new Uint8Array([1, 1, 0, 1]), 4);
+  assert.equal(result.valid, true);
+  assert.deepEqual([...result.mask], [1, 0, 0, 1]);
+  assert.equal(result.excludedPixels, 2);
+  assert.equal(result.coverage, 0.5);
+  assert.equal(compare.combineQualityMasks(null, null, 4).reason, 'missing-quality-mask');
+  assert.equal(compare.combineQualityMasks(new Uint8Array([1]), null, 4).reason, 'invalid-mask-data');
+});
