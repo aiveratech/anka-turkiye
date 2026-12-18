@@ -42,3 +42,11 @@ Koşulları doğrulanmayan servisler etkinleştirilmez. AFAD adapter'ı kaynak a
 - Görüntü karşılaştırma araç çubuğu Türkiye geneli, yedi coğrafi bölge ve Sivas, İstanbul, İzmir, Hatay çevresi için hazır harita görünümü sunar.
 - Bu alanlar yaklaşık görüntüleme dikdörtgenleridir; resmî il/bölge sınır poligonları veya idari alan istatistiği değildir.
 - Odak seçimi iki tarih paneline aynı kamera alanını uygular. Bu işlem görüntü piksellerinden otomatik değişim, hasar veya risk sonucu üretmez.
+
+### Kalite maskesi sözleşmesi (analiz çekirdeği)
+
+- `pixel-compare.js` haricî kalite maskelerini piksel bazında birleştirebilir; iki maskeden herhangi biri bir pikseli 0 olarak işaretlerse piksel analiz dışında kalır.
+- Maske tanımları `no-data`, `cloud-shadow` ve `external-quality` olarak ayrıdır. `no-data` maskesi yalnızca eksik/verisiz pikselleri temsil eder; bulut/gölge tespiti olarak etiketlenemez.
+- NASA GIBS belgelerinde `MODIS_Terra_Data_No_Data` maskesinin kullanım örneği vardır. Bu katman bulut maskesi değildir. NASA'nın MOD35_L2 ürünü ayrı bir Level-2 bulut maskesi ürünüdür; GIBS WMTS'de aynı adlı doğrudan görüntüleme katmanı olduğu bu sürümde doğrulanmamıştır.
+- Mevcut kod maske kaynağından otomatik raster indirme, yeniden projeksiyon, piksel hizalama veya MOD35_L2 HDF çözümleme yapmaz. Birleştirme fonksiyonu yalnızca önceden aynı grid'e hizalanmış binary maskeler üzerinde çalışır.
+- Kaynaklar: https://nasa-gibs.github.io/gibs-api-docs/python-usage/ ; https://modarch.gsfc.nasa.gov/data/dataprod/mod35.php ; https://nasa-gibs.github.io/gibs-api-docs/access-basics/
