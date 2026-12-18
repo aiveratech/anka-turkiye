@@ -18,6 +18,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from anka_data.models import DataQuality, Observation, SourceMetadata
 from anka_data.fusion import FusionError, correlate_observations
 from anka_data.normalize import DataValidationError, normalize_observation
+from anka_data.adapters import MODIS_METADATA, adapt_modis_geojson
 from anka_api.database import ObservationRepository
 from afad_source import AFAD_SOURCE, AfadEarthquakeClient, AfadSourceError
 
@@ -273,6 +274,55 @@ async def create_observation(payload: ObservationInput, request: Request):
     else:
         _store_memory_observation(result)
     return {"data": _serialize_observation(result), "request_id": request.state.request_id}
+
+
+@app.post("/sources/modis/granules/ingest", status_code=201)
+async def ingest_modis_granule(payload: dict, request: Request):
+    """Ingest a validated, already-converted MOD35_L2 native-swath GeoJSON granule."""
+    features = payload.get("features") if isinstance(payload, dict) else None
+    if not isinstance(features, list) or not features:
+        raise HTTPException(status_code=422, detail="MODIS GeoJSON must contain a non-empty features list")
+    if len(features) > 10000:
+        raise HTTPException(status_code=413, detail="MODIS granule exceeds the 10000-feature ingestion limit")
+    try:
+        observations = adapt_modis_geojson(payload, ingested_at=datetime.now(timezone.utc))
+    except (DataValidationError, ValueError, TypeError) as error:
+        raise HTTPException(status_code=422, detail=f"invalid MODIS granule: {error}") from error
+
+    source = {
+        "source_id": MODIS_METADATA.source_id,
+        "display_name": MODIS_METADATA.display_name,
+        "license_ref": MODIS_METADATA.license_ref,
+        "attribution": MODIS_METADATA.attribution,
+        "terms_url": MODIS_METADATA.terms_url,
+    }
+    repository = getattr(request.app.state, "repository", None)
+    if repository is not None:
+        await repository.register_source(source)
+
+    stored_count = 0
+    for observation in observations:
+        normalized = observation.to_dict()
+        if repository is not None:
+            await repository.insert_observation(normalized)
+        else:
+            _store_memory_observation(normalized)
+        stored_count += 1
+
+    metadata = payload.get("metadata", {})
+    return {
+        "data": {
+            "source_id": MODIS_METADATA.source_id,
+            "granule_id": metadata.get("granule_id"),
+            "source_file": metadata.get("source_file"),
+            "feature_count": len(features),
+            "stored_count": stored_count,
+            "quality": "unverified",
+            "ingestion_mode": "converted-geojson",
+        },
+        "request_id": request.state.request_id,
+        "notice": "MODIS Cloud_Mask byte0 ham kaynak değeridir; bağımsız bilimsel doğrulama veya bulut sınıfı yorumu değildir. Bu uç nokta HDF4 dosyasını indirmez ya da dönüştürmez; dönüştürülmüş native-swath GeoJSON kabul eder.",
+    }
 
 
 @app.get("/observations")

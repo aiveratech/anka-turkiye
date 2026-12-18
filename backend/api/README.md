@@ -8,7 +8,8 @@ FastAPI tabanlı servis katmanı. Data Engine'in normalizasyon sözleşmesini ku
 - `POST /observations` — gözlemi doğrular, UTC'ye normalize eder ve kaydeder.
 - `GET /observations` — kayıtları listeler; `source_id`, `measurement_type`, `observed_from`, `observed_to`, `province`, `min_magnitude`, `max_magnitude`, `limit` filtreleri. Tarih filtreleri saat dilimi içeren ISO-8601 olmalıdır ve iki sınır da kapsayıcıdır.
 - `GET /analytics/earthquakes/by-province` — seçilen tarih aralığındaki kayıtlı deprem gözlemlerini il bazında sayar; en büyük büyüklük, ortalama derinlik ve son gözlem zamanını döndürür.
-- `POST /sources/afad/earthquakes/sync` — AFAD'dan son deprem kayıtlarını alır, normalize eder ve kaynak atfıyla içeri aktarır.\n- `GET /sources/afad/earthquakes/coverage` — ANKA'da saklanan deprem kayıtlarının sayısını, tarih aralığını ve il kapsamını raporlar; tarihsel eksiksizlik garantisi vermez. Parametreler: `limit` (1–1000), isteğe bağlı `min_magnitude` (0–10).
+- `POST /sources/afad/earthquakes/sync` — AFAD'dan son deprem kayıtlarını alır, normalize eder ve kaynak atfıyla içeri aktarır.
+- `POST /sources/modis/granules/ingest` — dönüştürülmüş MOD35_L2 native-swath GeoJSON verisini doğrular ve kaynak atfıyla içeri aktarır (en fazla 10.000 örnek). HDF4 indirme/dönüştürme bu uç noktanın dışındadır.\n- `GET /sources/afad/earthquakes/coverage` — ANKA'da saklanan deprem kayıtlarının sayısını, tarih aralığını ve il kapsamını raporlar; tarihsel eksiksizlik garantisi vermez. Parametreler: `limit` (1–1000), isteğe bağlı `min_magnitude` (0–10).
 - `GET /docs` — OpenAPI arayüzü.
 
 Her yanıtta request ID bulunur; `X-Request-ID` yanıt başlığı da eklenir. Kaynak lisans ve atıf bilgisi zorunludur. Kalite varsayılanı `unverified` değeridir.

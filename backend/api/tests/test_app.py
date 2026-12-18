@@ -85,6 +85,60 @@ class ApiApplicationTests(unittest.TestCase):
         self.assertEqual(response.json()["status"], "ready")
         self.assertEqual(response.json()["database"], "connected")
 
+
+    def modis_geojson(self, granule_id="MOD35_L2.A2026352.1010.061.test"):
+        return {
+            "type": "FeatureCollection",
+            "metadata": {
+                "product": "MOD35_L2",
+                "grid": "native-modis-5km-swath",
+                "reprojected": False,
+                "granule_id": granule_id,
+                "acquisition_date": "2026-12-18",
+                "acquisition_time_utc": "10:10",
+                "source_file": granule_id + ".hdf",
+                "sampling": "center-1km-pixel-3x3-per-5km-cell",
+                "quality_status": "raw-source-values-not-independent-validation",
+            },
+            "features": [{
+                "type": "Feature",
+                "geometry": {"type": "Point", "coordinates": [37.0, 39.0]},
+                "properties": {"cloud_mask_byte0": 127, "swath_row": 0, "swath_column": 0},
+            }],
+        }
+
+    def test_modis_granule_geojson_ingestion(self):
+        response = self.client.post("/sources/modis/granules/ingest", json=self.modis_geojson())
+        self.assertEqual(response.status_code, 201, response.text)
+        data = response.json()["data"]
+        self.assertEqual(data["source_id"], "nasa-modis-mod35-l2")
+        self.assertEqual(data["stored_count"], 1)
+        self.assertEqual(data["quality"], "unverified")
+        listing = self.client.get("/observations?source_id=nasa-modis-mod35-l2")
+        self.assertEqual(listing.status_code, 200)
+        self.assertEqual(listing.json()["count"], 1)
+        observation = listing.json()["data"][0]
+        self.assertEqual(observation["source_record_id"], data["granule_id"] + ":0:0")
+        self.assertEqual(observation["value"]["cloud_mask_byte0"], 127)
+
+    def test_modis_granule_ingestion_rejects_wrong_product(self):
+        payload = self.modis_geojson()
+        payload["metadata"]["product"] = "MOD06_L2"
+        response = self.client.post("/sources/modis/granules/ingest", json=payload)
+        self.assertEqual(response.status_code, 422)
+        self.assertEqual(response.json()["error"]["code"], "http_error")
+
+    def test_modis_granule_ingestion_rejects_empty_and_oversized_payloads(self):
+        self.assertEqual(
+            self.client.post("/sources/modis/granules/ingest", json={"features": []}).status_code,
+            422,
+        )
+        oversized = {"features": [{}] * 10001}
+        self.assertEqual(
+            self.client.post("/sources/modis/granules/ingest", json=oversized).status_code,
+            413,
+        )
+
     def test_create_and_filter_observation(self):
         response = self.client.post("/observations", json={
             "source": self.source(), "record_id": "r-1",
