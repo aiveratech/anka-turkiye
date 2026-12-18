@@ -629,6 +629,10 @@ class ApiApplicationTests(unittest.TestCase):
         self.assertEqual(body["assessment_counts"]["partial"], 1)
         report = body["reports"][0]
         self.assertEqual(report["source_quality"], "unverified")
+        self.assertEqual(report["observation"]["source_record_id"], "quality-partial-1")
+        self.assertEqual(report["observation"]["source_id"], "test-source")
+        self.assertIsNone(report["observation"]["longitude"])
+        self.assertIsNone(report["observation"]["latitude"])
         codes = {finding["code"] for finding in report["findings"]}
         self.assertIn("missing_coordinates", codes)
         self.assertIn("source_quality_not_verified", codes)
@@ -652,6 +656,8 @@ class ApiApplicationTests(unittest.TestCase):
         self.assertEqual(filtered.status_code, 200)
         self.assertEqual(filtered.json()["total"], 1)
         self.assertEqual(filtered.json()["assessment_counts"]["complete"], 1)
+        self.assertEqual(filtered.json()["reports"][0]["observation"]["longitude"], 37.0)
+        self.assertEqual(filtered.json()["reports"][0]["observation"]["latitude"], 39.0)
         self.assertEqual(
             self.client.get("/observations/quality?max_age_seconds=-1").status_code,
             422,
