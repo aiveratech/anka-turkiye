@@ -3,6 +3,8 @@ from __future__ import annotations
 
 from pathlib import Path
 from typing import Any
+import re
+from datetime import datetime, timedelta, timezone
 
 
 class ModisHdfError(ValueError):
@@ -183,11 +185,34 @@ def sample_cloud_mask_centers(
     }
 
 
+def parse_modis_granule_identity(source_file: str) -> dict[str, str | None]:
+    """Parse acquisition identity from the standard MOD35_L2 filename when available."""
+    name = Path(source_file).name
+    match = re.search(r"\.A(\d{4})(\d{3})\.(\d{4})\.", name)
+    if not match:
+        return {"granule_id": Path(name).stem, "acquisition_date": None, "acquisition_time_utc": None}
+    year, day_of_year, hhmm = match.groups()
+    try:
+        instant = datetime(int(year), 1, 1, tzinfo=timezone.utc) + timedelta(
+            days=int(day_of_year) - 1, hours=int(hhmm[:2]), minutes=int(hhmm[2:])
+        )
+    except ValueError as exc:
+        raise ModisHdfError("Invalid acquisition date/time in MODIS granule filename") from exc
+    if int(day_of_year) < 1 or int(day_of_year) > (366 if instant.year % 4 == 0 and (instant.year % 100 != 0 or instant.year % 400 == 0) else 365):
+        raise ModisHdfError("Invalid day-of-year in MODIS granule filename")
+    return {
+        "granule_id": Path(name).stem,
+        "acquisition_date": instant.date().isoformat(),
+        "acquisition_time_utc": instant.strftime("%H:%M"),
+    }
+
+
 def build_geolocation_geojson(
     sampled_byte0: list[list[int]],
     latitude: list[list[float]],
     longitude: list[list[float]],
     source_file: str | None = None,
+    granule_identity: dict[str, str | None] | None = None,
 ) -> dict[str, Any]:
     """Build a GeoJSON point collection on the native 5-km MODIS swath grid.
 
@@ -223,7 +248,7 @@ def build_geolocation_geojson(
                     "swath_row": row,
                     "swath_column": column,
                     "grid_resolution_km_at_nadir": 5,
-                    "source_file": source_file,
+                    "source_file": source_file,\n                    "granule_id": (granule_identity or {}).get("granule_id"),\n                    "acquisition_date": (granule_identity or {}).get("acquisition_date"),\n                    "acquisition_time_utc": (granule_identity or {}).get("acquisition_time_utc"),
                 },
             })
     return {
@@ -254,12 +279,10 @@ def convert_hdf4_to_geojson(input_path: str | Path, output_path: str | Path) -> 
     sampled = sample_cloud_mask_centers(
         mask["byte0"], geolocation["rows"], geolocation["columns"]
     )
-    geojson = build_geolocation_geojson(
-        sampled["byte0"], geolocation["latitude"], geolocation["longitude"], source.name
-    )
+    identity = parse_modis_granule_identity(source.name)\n    geojson = build_geolocation_geojson(\n        sampled["byte0"], geolocation["latitude"], geolocation["longitude"], source.name, identity\n    )
     geojson["metadata"].update({
         "product": "MOD35_L2",
-        "sensor": "Terra MODIS",
+        "sensor": "Terra MODIS",\n        **identity,
         "source_file": source.name,
         "source_dataset": "Cloud_Mask",
         "cloud_mask_byte_index": 0,
