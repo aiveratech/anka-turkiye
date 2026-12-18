@@ -85,13 +85,13 @@
  }
  function exportCsv(features,decoder){
   if(!Array.isArray(features)||typeof decoder!=='function')throw new TypeError('Invalid MODIS export input');
-  const columns=['longitude','latitude','cloud_mask_byte0','determined','confidence','day_night','sunglint','snow_ice','land_water','swath_row','swath_column','source_file'];
+  const columns=['longitude','latitude','cloud_mask_byte0','determined','confidence','day_night','sunglint','snow_ice','land_water','swath_row','swath_column','granule_id','acquisition_date','acquisition_time_utc','source_file'];
   const quote=value=>'"'+String(value??'').replace(/"/g,'""')+'"';
   const rows=[columns.join(',')];
   for(const feature of features){
    const coords=feature?.geometry?.coordinates||[],p=feature?.properties||{},decoded=decoder(Number(p.cloud_mask_byte0));
    if(!decoded?.valid)continue;
-   rows.push([coords[0],coords[1],decoded.rawByte,decoded.determined,decoded.confidence,decoded.dayNight,decoded.sunglint,decoded.snowIce,decoded.landWater,p.swath_row,p.swath_column,p.source_file].map(quote).join(','));
+   rows.push([coords[0],coords[1],decoded.rawByte,decoded.determined,decoded.confidence,decoded.dayNight,decoded.sunglint,decoded.snowIce,decoded.landWater,p.swath_row,p.swath_column,p.granule_id,p.acquisition_date,p.acquisition_time_utc,p.source_file].map(quote).join(','));
   }
   return '\uFEFF'+rows.join('\r\n');
  }
