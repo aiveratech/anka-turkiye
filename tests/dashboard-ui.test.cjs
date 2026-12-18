@@ -199,3 +199,24 @@ test('Earth Watch exposes MODIS GeoJSON import and layer controls', () => {
   assert.match(earthJs, /gibs_aligned===true/);
   assert.match(earthJs, /100000/);
 });
+
+test('MODIS Cloud_Mask display labels decode NASA byte-zero flags in Turkish', () => {
+  const modis = require('../modis-cloud-mask.js');
+  const value = 1 | (3 << 1) | (1 << 3) | (1 << 4) | (1 << 6);
+  const decoded = modis.describeCloudMaskByte0(value);
+  assert.equal(decoded.valid, true);
+  assert.equal(decoded.confidenceLabel, 'Yüksek güvenle açık');
+  assert.equal(decoded.dayNightLabel, 'Gündüz');
+  assert.equal(decoded.sunglintLabel, 'Güneş parlaması yok');
+  assert.equal(decoded.snowIceLabel, 'Kar/buz arka planı yok');
+  assert.equal(decoded.landWaterLabel, 'Kıyı');
+  assert.equal(modis.describeCloudMaskByte0(256).reason, 'invalid-byte');
+});
+
+test('Earth Watch loads MODIS decoder before map UI and displays decoded flags', () => {
+  const earthHtml = fs.readFileSync(path.join(__dirname, '..', 'earth-watch.html'), 'utf8');
+  const earthJs = fs.readFileSync(path.join(__dirname, '..', 'earth-watch.js'), 'utf8');
+  assert.ok(earthHtml.indexOf('modis-cloud-mask.js') < earthHtml.indexOf('earth-watch.js'));
+  assert.match(earthJs, /describeCloudMaskByte0/);
+  assert.match(earthJs, /ham MODIS bayraklarıdır/);
+});
