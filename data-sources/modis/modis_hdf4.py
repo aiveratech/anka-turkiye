@@ -103,8 +103,10 @@ def read_geolocation_5km(file_path: str | Path) -> dict[str, Any]:
                 values = dataset.get()
                 rows, columns = dimensions
                 try:
-                    actual_shape = (len(values), len(values[0]), len(values[0][0]))
-                except (TypeError, IndexError, KeyError) as exc:
+                    actual_shape = (len(values), len(values[0]))
+                    if any(len(value_row) != columns for value_row in values):
+                        raise ValueError("ragged geolocation array")
+                except (TypeError, IndexError, KeyError, ValueError) as exc:
                     raise ModisHdfError(f"{name} data does not match its declared dimensions") from exc
                 if actual_shape != (rows, columns):
                     raise ModisHdfError(f"{name} data does not match its declared dimensions")
