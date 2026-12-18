@@ -181,3 +181,61 @@ def sample_cloud_mask_centers(
         "reprojected": False,
         "trailing_across_swath_pixels_dropped": width - minimum_width,
     }
+
+
+def build_geolocation_geojson(
+    sampled_byte0: list[list[int]],
+    latitude: list[list[float]],
+    longitude: list[list[float]],
+    source_file: str | None = None,
+) -> dict[str, Any]:
+    """Build a GeoJSON point collection on the native 5-km MODIS swath grid.
+
+    Coordinates are emitted in GeoJSON order (longitude, latitude). These are
+    irregular swath sample points, not a projected/regular raster and not
+    aligned to NASA GIBS tiles.
+    """
+    grids = (sampled_byte0, latitude, longitude)
+    if any(not isinstance(grid, (list, tuple)) or not grid for grid in grids):
+        raise ModisHdfError("Mask, latitude and longitude grids must be non-empty 2D arrays")
+    rows = len(sampled_byte0)
+    columns = len(sampled_byte0[0]) if sampled_byte0[0] else 0
+    if columns == 0:
+        raise ModisHdfError("Mask grid must have a non-zero width")
+    for grid in grids:
+        if len(grid) != rows or any(not isinstance(row, (list, tuple)) or len(row) != columns for row in grid):
+            raise ModisHdfError("Mask, latitude and longitude grid dimensions must match")
+    features = []
+    for row in range(rows):
+        for column in range(columns):
+            mask_value = int(sampled_byte0[row][column])
+            lat = float(latitude[row][column])
+            lon = float(longitude[row][column])
+            if not 0 <= mask_value <= 255:
+                raise ModisHdfError("Cloud_Mask contains a value outside byte range")
+            if not -90 <= lat <= 90 or not -180 <= lon <= 180:
+                raise ModisHdfError("Geolocation coordinate outside valid WGS84 range")
+            features.append({
+                "type": "Feature",
+                "geometry": {"type": "Point", "coordinates": [lon, lat]},
+                "properties": {
+                    "cloud_mask_byte0": mask_value,
+                    "swath_row": row,
+                    "swath_column": column,
+                    "grid_resolution_km_at_nadir": 5,
+                    "source_file": source_file,
+                },
+            })
+    return {
+        "type": "FeatureCollection",
+        "name": "MOD35_L2_5km_cloud_mask_samples",
+        "metadata": {
+            "coordinate_reference_system": "OGC:CRS84",
+            "grid": "native-modis-5km-swath",
+            "geometry_semantics": "sample-points-not-raster-cells",
+            "reprojected": False,
+            "gibs_aligned": False,
+            "feature_count": len(features),
+        },
+        "features": features,
+    }
