@@ -67,6 +67,26 @@ function exportFilteredCsv(){
  link.href=url;link.download='anka-earth-watch-'+new Date().toISOString().slice(0,10)+'.csv';
  document.body.appendChild(link);link.click();link.remove();URL.revokeObjectURL(url);
 }
+async function loadApiQuality(){
+ const button=$('refreshQuality');if(button){button.disabled=true;button.textContent='Yükleniyor…'}
+ try{
+  const params=new URLSearchParams({source_id:'afad-earthquake',measurement_type:'earthquake',limit:'500',max_age_seconds:'86400',future_tolerance_seconds:'300'});
+  const period=$('period').value;if(period!=='all')params.set('observed_from',new Date(Date.now()-Number(period)*3600000).toISOString());
+  const response=await fetch(API+'/observations/quality?'+params.toString(),{headers:{Accept:'application/json'}});
+  if(!response.ok)throw Error('quality HTTP '+response.status);
+  const payload=await response.json(),counts=payload.assessment_counts||{},reports=Array.isArray(payload.reports)?payload.reports:[];
+  $('apiQualityTotal').textContent=Number(payload.total||0).toLocaleString('tr-TR');
+  $('apiQualityComplete').textContent=Number(counts.complete||0).toLocaleString('tr-TR');
+  $('apiQualityPartial').textContent=Number(counts.partial||0).toLocaleString('tr-TR');
+  $('apiQualityInvalid').textContent=Number(counts.invalid||0).toLocaleString('tr-TR');
+  const findings=new Map();reports.forEach(report=>(report.findings||[]).forEach(item=>findings.set(item.code,(findings.get(item.code)||0)+1)));
+  const labels={future_observation:'Gelecek zaman damgası',stale_observation:'Eski gözlem',missing_source_record_id:'Kaynak kayıt kimliği eksik',missing_coordinates:'Koordinat eksik',source_quality_not_verified:'Kaynak durumu doğrulanmamış'};
+  const rows=[...findings.entries()].sort((a,b)=>b[1]-a[1]);
+  $('apiQualityFindings').innerHTML=rows.length?'<b>Bulgular</b>'+rows.map(([code,count])=>'<span><i>'+esc(labels[code]||code)+'</i><strong>'+count.toLocaleString('tr-TR')+'</strong></span>').join(''):'Bu sorguda bulgu bildirilmedi.';
+  $('apiQualityNotice').textContent=(payload.notice||'')+' Kapsam: AFAD deprem kayıtları, en fazla 500 kayıt; dönem seçimi uygulanır.';
+ }catch(error){console.warn('ANKA API quality assessment unavailable',error);$('apiQualityTotal').textContent='—';$('apiQualityFindings').textContent='API kalite değerlendirmesi alınamadı.';$('apiQualityNotice').textContent='Kalite API uç noktasına erişilemedi. Yerel biçimsel kontroller ayrı olarak gösterilmeye devam eder.'}
+ finally{if(button){button.disabled=false;button.textContent='↻ Yenile'}}
+}
 function renderQuality(items){
  const result=ANKA_CSV_EXPORT.assessRecords(items);
  $('qualityTotal').textContent=result.total.toLocaleString('tr-TR');
@@ -372,4 +392,4 @@ $('resetModisFilters').addEventListener('click',()=>{
  ['modisMinLat','modisMaxLat','modisMinLon','modisMaxLon'].forEach(id=>$(id).value='');
  applyModisFilters();
 });
-initMap();load();loadArchiveCoverage();
+$('refreshQuality').addEventListener('click',loadApiQuality);\ninitMap();load();loadArchiveCoverage();loadApiQuality();
