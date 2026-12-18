@@ -288,6 +288,7 @@ class ObservationRepository:
         min_magnitude: float | None = None,
         max_magnitude: float | None = None,
         limit: int = 100,
+        offset: int = 0,
     ) -> list[dict[str, Any]]:
         async with self._pool.acquire() as connection:
             rows = await connection.fetch(
@@ -319,10 +320,10 @@ class ObservationRepository:
                     END
                   )
                 ORDER BY observed_at DESC, observation_id DESC
-                LIMIT $8
+                LIMIT $8 OFFSET $9
                 """,
                 source_id, measurement_type, observed_from, observed_to, province,
-                min_magnitude, max_magnitude, limit,
+                min_magnitude, max_magnitude, limit, offset,
             )
         return [dict(row) for row in rows]
 
