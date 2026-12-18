@@ -141,3 +141,27 @@ test('quality masks combine conservatively and report excluded coverage', () => 
   assert.equal(compare.combineQualityMasks(null, null, 4).reason, 'missing-quality-mask');
   assert.equal(compare.combineQualityMasks(new Uint8Array([1]), null, 4).reason, 'invalid-mask-data');
 });
+
+test('MODIS cloud mask byte decoder follows documented first-byte fields', () => {
+  const modis = require('../modis-cloud-mask.js');
+  const decoded = modis.decodeCloudMaskByte0(1 | (3 << 1) | (1 << 3) | (1 << 4) | (1 << 6));
+  assert.equal(decoded.valid, true);
+  assert.equal(decoded.determined, true);
+  assert.equal(decoded.confidence, 'confident-clear');
+  assert.equal(decoded.dayNight, 'day');
+  assert.equal(decoded.sunglint, false);
+  assert.equal(decoded.landWater, 'coastal');
+  assert.equal(modis.decodeCloudMaskByte0(256).reason, 'invalid-byte');
+});
+
+test('MODIS clear-pixel policy excludes uncertain and undetermined observations', () => {
+  const modis = require('../modis-cloud-mask.js');
+  const pixels = [1, 3, 0, 7].map(value => modis.decodeCloudMaskByte0(value));
+  const result = modis.createClearPixelMask(pixels, { acceptedConfidence: ['confident-clear'] });
+  assert.equal(result.valid, true);
+  assert.deepEqual([...result.mask], [0, 1, 0, 0]);
+  assert.equal(result.clearPixels, 1);
+  assert.equal(result.undeterminedPixels, 1);
+  assert.equal(result.coverage, 0.25);
+  assert.equal(modis.createClearPixelMask(pixels, { acceptedConfidence: ['unknown'] }).reason, 'invalid-confidence-policy');
+});
