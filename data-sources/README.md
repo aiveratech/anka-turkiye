@@ -19,3 +19,11 @@ Koşulları doğrulanmayan servisler etkinleştirilmez. AFAD adapter'ı kaynak a
 - Atıf: "Imagery provided by services from the Global Imagery Browse Services (GIBS), operated by the NASA/GSFC Earth Science Data and Information System (ESDIS) with funding provided by NASA/HQ."
 - Bu katman geniş alanlı günlük gözlem bağlamı sağlar; yüksek çözünürlüklü ticari uydu görüntüsü, anlık görüntü veya afet hasar doğrulaması değildir.
 - Resmî dokümantasyon: https://nasa-gibs.github.io/gibs-api-docs/access-basics/ ve https://nasa-gibs.github.io/gibs-api-docs/access-advanced-topics/
+
+
+### Tarih seçilebilir uydu görüntüsü
+
+- ANKA arayüzünde kullanıcı, MODIS Terra True Color katmanı için tarih seçebilir.
+- Seçim aralığı ürünün başlangıç tarihi olan 2000-02-24 ile arayüzün varsayılan son tarih sınırı (UTC bugün - 2 gün) arasındadır.
+- İstek GIBS WMTS zaman boyutunu URL yolunda tarih ile kullanır. Seçilen her tarihte veri bulunacağı garanti edilmez; boş/eksik karo, o tarihte ürün verisinin bulunmaması veya servis erişim sorunu anlamına gelebilir.
+- Zaman boyutu ve tarih biçimi NASA GIBS Access Basics belgesine göre uygulanır: https://nasa-gibs.github.io/gibs-api-docs/access-basics/
