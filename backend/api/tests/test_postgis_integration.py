@@ -31,6 +31,7 @@ class PostGisRepositoryTests(unittest.IsolatedAsyncioTestCase):
     async def asyncTearDown(self):
         async with self.pool.acquire() as connection:
             await connection.execute("DELETE FROM observations WHERE source_id = $1", self.source_id)
+            await connection.execute("DELETE FROM source_granules WHERE source_id = $1", self.source_id)
             await connection.execute("DELETE FROM data_sources WHERE source_id = $1", self.source_id)
         await self.pool.close()
 
