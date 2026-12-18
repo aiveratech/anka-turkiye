@@ -6,7 +6,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 import run_modis_pipeline as pipeline
-from turkey_boundary import load_turkey_boundary, point_in_turkey
+from turkey_boundary import BoundaryError, _read_url, _validate_boundary, load_turkey_boundary, point_in_turkey
 
 
 def sample_boundary():
@@ -44,6 +44,31 @@ class PipelineTests(unittest.TestCase):
         self.assertTrue(point_in_turkey(35.0, 39.0, boundary))
         self.assertFalse(point_in_turkey(37.0, 39.0, boundary))
         self.assertFalse(point_in_turkey(10.0, 39.0, boundary))
+
+    def test_boundary_validation_rejects_malformed_or_out_of_range_rings(self):
+        metadata = {"boundaryISO": "TUR", "boundaryType": "ADM0"}
+        invalid_geometries = [
+            {"type": "FeatureCollection", "features": [{"type": "Feature", "geometry": {
+                "type": "Polygon", "coordinates": [[[25, 35], [45, 35], [45, 43], [25, 43]]]
+            }}]},
+            {"type": "FeatureCollection", "features": [{"type": "Feature", "geometry": {
+                "type": "Polygon", "coordinates": [[[25, 35], [45, 35], [200, 43], [25, 43], [25, 35]]]
+            }}]},
+            {"type": "FeatureCollection", "features": [{"type": "Feature", "geometry": {
+                "type": "Polygon", "coordinates": [[[25, 35], ["bad", 35], [45, 43], [25, 43], [25, 35]]]
+            }}]},
+        ]
+        for geometry in invalid_geometries:
+            with self.subTest(geometry=geometry), self.assertRaises(BoundaryError):
+                _validate_boundary(geometry, metadata)
+
+    def test_boundary_source_rejects_nonstandard_ports_and_credentials(self):
+        for url in (
+            "https://www.geoboundaries.org:8443/data/snapshots/test.geojson",
+            "https://user@www.geoboundaries.org/data/snapshots/test.geojson",
+        ):
+            with self.subTest(url=url), self.assertRaises(BoundaryError):
+                _read_url(url, limit=100)
 
     def test_turkey_clip_rejects_empty_intersection(self):
         payload = {"features": [{"geometry": {"coordinates": [1.0, 1.0]}}], "metadata": {}}
