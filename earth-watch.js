@@ -220,12 +220,16 @@ async function loadFusion(){
   const province=$('province').value.trim().toLocaleLowerCase('tr-TR');
   const linkedIndexes=new Set();
   links.forEach(link=>{linkedIndexes.add(link.left_index);linkedIndexes.add(link.right_index)});
-  const allowed=new Set([...linkedIndexes].filter(index=>{
-   const item=observations[index],value=item?.value||{};
-   const place=[value.province,value.location,value.district].filter(Boolean).join(' ').toLocaleLowerCase('tr-TR');
-   return !province||place.includes(province);
-  }));
-  const linkRows=links.filter(link=>allowed.has(link.left_index)&&allowed.has(link.right_index));
+  const linkRows=links.filter(link=>{
+   if(!province)return true;
+   return [link.left_index,link.right_index].some(index=>{
+    const value=observations[index]?.value||{};
+    const place=[value.province,value.location,value.district].filter(Boolean).join(' ').toLocaleLowerCase('tr-TR');
+    return place.includes(province);
+   });
+  });
+  const allowed=new Set();
+  linkRows.forEach(link=>{allowed.add(link.left_index);allowed.add(link.right_index)});
   lastFusionObservations=observations;
   const drawn=new Set();
   linkRows.forEach(link=>{
