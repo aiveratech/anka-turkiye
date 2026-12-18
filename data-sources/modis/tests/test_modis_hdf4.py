@@ -6,7 +6,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from modis_hdf4 import ModisHdfError, read_cloud_mask_byte0
+from modis_hdf4 import ModisHdfError, read_cloud_mask_byte0, read_geolocation_5km
 
 
 class FakeDataset:
@@ -30,13 +30,13 @@ class FakeDataset:
 
 class FakeHandle:
     def __init__(self, dataset):
-        self.dataset = dataset
+        self.datasets = dataset if isinstance(dataset, dict) else {"Cloud_Mask": dataset}
         self.closed = False
 
     def select(self, name):
-        if name != "Cloud_Mask":
+        if name not in self.datasets:
             raise KeyError(name)
-        return self.dataset
+        return self.datasets[name]
 
     def end(self):
         self.closed = True
@@ -79,6 +79,38 @@ class ModisHdfReaderTests(unittest.TestCase):
         values[0][0][0] = 999
         with self.assertRaisesRegex(ModisHdfError, "outside byte range"):
             self.run_reader(FakeDataset(values=values))
+
+
+    def test_reads_native_five_km_geolocation_without_alignment_claim(self):
+        latitude = FakeDataset(dimensions=(2, 2), values=[[10.0, 11.0], [12.0, 13.0]])
+        longitude = FakeDataset(dimensions=(2, 2), values=[[30.0, 31.0], [32.0, 33.0]])
+        handle = FakeHandle({"Latitude": latitude, "Longitude": longitude})
+        sd_module = types.ModuleType("pyhdf.SD")
+        sd_module.SD = lambda path, mode: handle
+        sd_module.SDC = types.SimpleNamespace(READ=1)
+        package = types.ModuleType("pyhdf")
+        package.__path__ = []
+        with patch.dict(sys.modules, {"pyhdf": package, "pyhdf.SD": sd_module}):
+            result = read_geolocation_5km(self.path)
+        self.assertTrue(handle.closed)
+        self.assertEqual(result["latitude"], [[10.0, 11.0], [12.0, 13.0]])
+        self.assertEqual(result["longitude"], [[30.0, 31.0], [32.0, 33.0]])
+        self.assertEqual(result["resolution_km_at_nadir"], 5)
+        self.assertFalse(result["aligned_to_cloud_mask"])
+
+    def test_rejects_mismatched_geolocation_shapes(self):
+        latitude = FakeDataset(dimensions=(2, 2), values=[[10.0, 11.0], [12.0, 13.0]])
+        longitude = FakeDataset(dimensions=(1, 2), values=[[30.0, 31.0]])
+        handle = FakeHandle({"Latitude": latitude, "Longitude": longitude})
+        sd_module = types.ModuleType("pyhdf.SD")
+        sd_module.SD = lambda path, mode: handle
+        sd_module.SDC = types.SimpleNamespace(READ=1)
+        package = types.ModuleType("pyhdf")
+        package.__path__ = []
+        with patch.dict(sys.modules, {"pyhdf": package, "pyhdf.SD": sd_module}):
+            with self.assertRaisesRegex(ModisHdfError, "dimensions do not match"):
+                read_geolocation_5km(self.path)
+        self.assertTrue(handle.closed)
 
     def test_rejects_missing_file(self):
         with self.assertRaisesRegex(ModisHdfError, "does not exist"):
