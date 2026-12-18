@@ -119,7 +119,12 @@ class ObservationRepository:
                 """,
                 source_id, granule_id,
             )
-        return dict(row) if row else None
+        if row is None:
+            return None
+        result = dict(row)
+        if isinstance(result.get("conversion_metadata"), str):
+            result["conversion_metadata"] = json.loads(result["conversion_metadata"])
+        return result
 
     async def list_observations(
         self,
