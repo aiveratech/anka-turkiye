@@ -250,7 +250,10 @@ def build_geolocation_geojson(
                     "swath_row": row,
                     "swath_column": column,
                     "grid_resolution_km_at_nadir": 5,
-                    "source_file": source_file,\n                    "granule_id": (granule_identity or {}).get("granule_id"),\n                    "acquisition_date": (granule_identity or {}).get("acquisition_date"),\n                    "acquisition_time_utc": (granule_identity or {}).get("acquisition_time_utc"),
+                    "source_file": source_file,
+                    "granule_id": (granule_identity or {}).get("granule_id"),
+                    "acquisition_date": (granule_identity or {}).get("acquisition_date"),
+                    "acquisition_time_utc": (granule_identity or {}).get("acquisition_time_utc"),
                 },
             })
     return {
