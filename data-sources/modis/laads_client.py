@@ -11,7 +11,7 @@ import sys
 import time
 from datetime import date
 from urllib.error import HTTPError, URLError
-from urllib.parse import urlencode
+from urllib.parse import urlencode, urlsplit
 from urllib.request import Request, urlopen
 
 
@@ -26,8 +26,26 @@ class LaadsError(RuntimeError):
     """Raised for LAADS discovery or download failures."""
 
 
+def _is_lads_url(url: str, path_prefix: str) -> bool:
+    """Accept only HTTPS URLs on the exact LAADS host and expected API path."""
+    try:
+        parsed = urlsplit(url)
+        return (
+            parsed.scheme == "https"
+            and parsed.hostname == "ladsweb.modaps.eosdis.nasa.gov"
+            and parsed.port in (None, 443)
+            and parsed.path.startswith(path_prefix)
+        )
+    except ValueError:
+        return False
+
+
 def _request(url: str, token: str | None = None, timeout: int = 60):
-    headers = {"User-Agent": USER_AGENT, "Accept": "application/json"}
+    headers = {
+        "User-Agent": USER_AGENT,
+        "Accept": "application/json",
+        "X-Requested-With": "XMLHttpRequest",
+    }
     if token:
         headers["Authorization"] = f"Bearer {token}"
     request = Request(url, headers=headers)
@@ -90,7 +108,9 @@ def discover_granules(
                 continue
             seen.add(name)
             link = item.get("downloadsLink")
-            if not isinstance(link, str) or not link.startswith("https://ladsweb.modaps.eosdis.nasa.gov/"):
+            if not isinstance(link, str) or not _is_lads_url(
+                link, "/api/v2/content/archives/"
+            ):
                 raise LaadsError("LAADS returned an unexpected download URL")
             results.append({
                 "name": name,
@@ -106,9 +126,12 @@ def discover_granules(
             if len(results) >= max_results:
                 break
         next_link = payload.get("nextPageLink")
-        url = next_link if isinstance(next_link, str) and results.__len__() < max_results else None
-        if url and not url.startswith(f"{BASE_URL}/content/details"):
-            raise LaadsError("LAADS returned an unexpected pagination URL")
+        if isinstance(next_link, str) and len(results) < max_results:
+            if not _is_lads_url(next_link, "/api/v2/content/details"):
+                raise LaadsError("LAADS returned an unexpected pagination URL")
+            url = next_link
+        else:
+            url = None
     return results
 
 
@@ -129,11 +152,18 @@ def download_granule(
         r"MOD35_L2\.A\d{7}\.\d{4}\.061\.[A-Za-z0-9]+\.hdf", name
     ):
         raise LaadsError("Invalid MOD35_L2 granule name")
-    if not isinstance(url, str) or not url.startswith(f"{BASE_URL}/content/archives/"):
+    if not isinstance(url, str) or not _is_lads_url(
+        url, "/api/v2/content/archives/"
+    ):
         raise LaadsError("Invalid LAADS archive URL")
     expected_size = granule.get("size")
-    if isinstance(expected_size, int) and (expected_size <= 0 or expected_size > max_bytes):
-        raise LaadsError("Granule size exceeds configured download limit")
+    if expected_size is not None:
+        try:
+            expected_size = int(expected_size)
+        except (TypeError, ValueError) as exc:
+            raise LaadsError("Invalid granule size in LAADS metadata") from exc
+        if expected_size <= 0 or expected_size > max_bytes:
+            raise LaadsError("Granule size exceeds configured download limit")
     target_dir = Path(destination)
     target_dir.mkdir(parents=True, exist_ok=True)
     target = target_dir / name
@@ -153,7 +183,7 @@ def download_granule(
                         raise LaadsError("Download exceeded configured byte limit")
                     output.write(chunk)
                     digest.update(chunk)
-            if expected_size is not None and total != int(expected_size):
+            if expected_size is not None and total != expected_size:
                 raise LaadsError("Downloaded size does not match LAADS metadata")
             expected_md5 = granule.get("md5")
             if expected_md5 and digest.hexdigest().lower() != str(expected_md5).lower():
