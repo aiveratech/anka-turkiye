@@ -33,8 +33,50 @@ class ApiApplicationTests(unittest.TestCase):
     def test_health_and_request_id(self):
         response = self.client.get("/health")
         self.assertEqual(response.status_code, 200)
-        self.assertEqual(response.json()["status"], "healthy")
+        self.assertIn(response.json()["status"], {"healthy", "degraded"})
         self.assertTrue(response.headers.get("X-Request-ID"))
+
+    def test_health_is_degraded_when_database_is_not_configured(self):
+        app.state.database_status = "not_configured"
+        app.state.repository = None
+        response = self.client.get("/health")
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()["status"], "degraded")
+        self.assertEqual(response.json()["database"], "not_configured")
+        self.assertFalse(response.json()["database_configured"])
+
+    def test_readiness_returns_503_without_database(self):
+        app.state.database_status = "not_configured"
+        app.state.repository = None
+        response = self.client.get("/ready")
+        self.assertEqual(response.status_code, 503)
+        self.assertEqual(response.json()["status"], "not_ready")
+        self.assertEqual(response.json()["database"], "not_configured")
+
+    @patch("anka_api.app.asyncpg.create_pool", new_callable=AsyncMock)
+    def test_lifespan_marks_database_unavailable_when_pool_creation_fails(self, create_pool):
+        create_pool.side_effect = OSError("database unavailable")
+        with TestClient(app) as client:
+            self.assertEqual(app.state.database_status, "unavailable")
+            health = client.get("/health")
+            self.assertEqual(health.json()["status"], "degraded")
+            self.assertEqual(health.json()["database"], "unavailable")
+            ready = client.get("/ready")
+            self.assertEqual(ready.status_code, 503)
+
+    @patch("anka_api.app.asyncpg.create_pool", new_callable=AsyncMock)
+    def test_readiness_checks_database_connection(self, create_pool):
+        connection = AsyncMock()
+        connection.fetchval.return_value = 1
+        pool = AsyncMock()
+        pool.acquire.return_value.__aenter__.return_value = connection
+        create_pool.return_value = pool
+        with patch.dict("os.environ", {"DATABASE_URL": "postgresql://test"}):
+            with TestClient(app) as client:
+                response = client.get("/ready")
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()["status"], "ready")
+        self.assertEqual(response.json()["database"], "connected")
 
     def test_create_and_filter_observation(self):
         response = self.client.post("/observations", json={
@@ -88,18 +130,14 @@ class ApiApplicationTests(unittest.TestCase):
 
     def test_date_filter_applies_to_non_earthquake_observations(self):
         self.client.post("/observations", json={
-            "source": self.source(),
-            "record_id": "air-old",
+            "source": self.source(), "record_id": "air-old",
             "observed_at": "2026-12-16T10:00:00Z",
-            "measurement_type": "air.pm25",
-            "value": 12,
+            "measurement_type": "air.pm25", "value": 12,
         })
         self.client.post("/observations", json={
-            "source": self.source(),
-            "record_id": "air-new",
+            "source": self.source(), "record_id": "air-new",
             "observed_at": "2026-12-17T10:00:00Z",
-            "measurement_type": "air.pm25",
-            "value": 18,
+            "measurement_type": "air.pm25", "value": 18,
         })
         response = self.client.get(
             "/observations?measurement_type=air.pm25&observed_from=2026-12-17T00:00:00Z"
@@ -107,7 +145,6 @@ class ApiApplicationTests(unittest.TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.json()["count"], 1)
         self.assertEqual(response.json()["data"][0]["source_record_id"], "air-new")
-
 
     def test_afad_archive_coverage_reports_only_afad_stored_records(self):
         afad_source = self.source()
@@ -141,7 +178,6 @@ class ApiApplicationTests(unittest.TestCase):
             "/observations?observed_from=2026-12-18T00:00:00Z&observed_to=2026-12-17T00:00:00Z"
         )
         self.assertEqual(response.status_code, 422)
-
 
     def test_earthquake_daily_timeline_groups_utc_days(self):
         self.create_event("sivas-1", "2026-12-17T01:00:00Z", "Sivas", 3.2, 6)
