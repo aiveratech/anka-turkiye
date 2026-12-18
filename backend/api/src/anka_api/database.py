@@ -270,6 +270,25 @@ class ObservationRepository:
             )
         return [dict(row) for row in rows]
 
+    async def source_observability(self) -> dict[str, Any]:
+        """Stored coverage only; not an upstream connectivity test."""
+        async with self._pool.acquire() as connection:
+            rows = await connection.fetch("""
+                SELECT source_id, count(*)::bigint AS record_count,
+                    max(observed_at) AS newest_observed_at, max(ingested_at) AS last_ingested_at
+                FROM observations
+                WHERE source_id IN ('afad-earthquake', 'nasa-modis-mod35-l2')
+                GROUP BY source_id
+            """)
+            granules = await connection.fetch("""
+                SELECT count(*)::bigint AS granule_count, max(ingested_at) AS last_ingested_at
+                FROM source_granules WHERE source_id = 'nasa-modis-mod35-l2'
+            """)
+        result = {row["source_id"]: dict(row) for row in rows}
+        result["nasa-modis-mod35-l2"] = {**result.get("nasa-modis-mod35-l2", {}),
+            "granule_count": granules["granule_count"], "manifest_last_ingested_at": granules["last_ingested_at"]}
+        return result
+
     async def earthquake_archive_coverage(self, source_id: str = "afad-earthquake") -> dict[str, Any]:
         """Return the observed coverage of earthquake records currently stored."""
         async with self._pool.acquire() as connection:

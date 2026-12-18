@@ -566,6 +566,25 @@ class ApiApplicationTests(unittest.TestCase):
             422,
         )
 
+    def test_source_status_reports_stored_coverage_not_live_connectivity(self):
+        response = self.client.post("/observations", json={
+            "source": {**self.source(), "source_id": "afad-earthquake"},
+            "record_id": "afad-status-1", "observed_at": "2026-12-18T08:00:00Z",
+            "measurement_type": "earthquake", "value": {"magnitude": 2.9, "province": "Sivas"},
+            "longitude": 37.0, "latitude": 39.0,
+        })
+        self.assertEqual(response.status_code, 201)
+        status = self.client.get("/sources/status")
+        self.assertEqual(status.status_code, 200)
+        body = status.json()
+        afad = next(x for x in body["data"] if x["source_id"] == "afad-earthquake")
+        modis = next(x for x in body["data"] if x["source_id"] == "nasa-modis-mod35-l2")
+        self.assertEqual(afad["stored_record_count"], 1)
+        self.assertEqual(afad["status"], "has_stored_data")
+        self.assertEqual(modis["status"], "no_stored_data")
+        self.assertEqual(body["status_scope"], "local_storage_only")
+        self.assertIn("anlık bağlantı testi yapmaz", body["notice"])
+
 
 if __name__ == "__main__":
     unittest.main()
