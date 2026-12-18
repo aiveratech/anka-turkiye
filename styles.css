@@ -15,3 +15,7 @@
 #satelliteMode{border:1px solid #b9e5eb;border-radius:7px;background:#eaf8fa;color:#087f98;padding:7px 10px;font:700 9px Inter;cursor:pointer}
 #satelliteMode[aria-pressed=true]{background:#087f98;color:#fff;border-color:#087f98}
 @media(max-width:560px){.filters{gap:5px}.filters button{font-size:8px;padding:6px 7px}}
+
+/* NASA GIBS uydu görüntüsü tarih seçici */
+.imagery-date-label{font-size:8px;color:#71849a;white-space:nowrap}.filters input[type=date]{max-width:125px;border:1px solid #dce8ef;border-radius:7px;padding:6px 5px;color:#456178;font:8px Inter;background:#fff}.filters #applyImageryDate{border:1px solid #b9e5eb;border-radius:7px;background:#eaf8fa;color:#087f98;padding:7px 9px;font:700 9px Inter;cursor:pointer}
+@media(max-width:560px){.filters input[type=date]{max-width:112px}}
