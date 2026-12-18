@@ -77,3 +77,13 @@
 .modis-filters button{border:1px solid #b9e5eb;border-radius:7px;background:#eaf8fa;color:#087f98;padding:7px 9px;font:700 9px Inter;cursor:pointer}
 #modisFilterCount{font-size:9px;color:#087f98;font-weight:700}
 @media(max-width:560px){.modis-filters{gap:6px}.modis-filters label{flex:1 1 42%}.modis-filters select{width:100%}}
+
+/* MODIS filtered-observation summary and exports */
+.modis-analysis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr)) auto;gap:8px;align-items:center;padding:0 15px 13px}
+.modis-analysis small{display:block;font-size:8px;font-weight:800;letter-spacing:.8px;color:#159db8}
+.modis-analysis strong,.modis-analysis b{display:block;font-size:15px;margin:3px 0;color:#18334d;font-variant-numeric:tabular-nums}
+.modis-analysis span{display:block;font-size:8px;color:#8092a4}
+.modis-export{display:flex;gap:6px;flex-wrap:wrap}
+.modis-export button{border:1px solid #b9e5eb;border-radius:7px;background:#eaf8fa;color:#087f98;padding:7px 9px;font:700 8px Inter;cursor:pointer}
+.modis-export button:disabled{opacity:.45;cursor:not-allowed}
+@media(max-width:680px){.modis-analysis{grid-template-columns:repeat(2,minmax(0,1fr))}.modis-export{grid-column:1/-1}}
