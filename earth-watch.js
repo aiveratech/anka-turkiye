@@ -392,4 +392,6 @@ $('resetModisFilters').addEventListener('click',()=>{
  ['modisMinLat','modisMaxLat','modisMinLon','modisMaxLon'].forEach(id=>$(id).value='');
  applyModisFilters();
 });
-$('refreshQuality').addEventListener('click',loadApiQuality);\ninitMap();load();loadArchiveCoverage();loadApiQuality();
+$('refreshQuality').addEventListener('click',loadApiQuality);
+$('period').addEventListener('change',loadApiQuality);
+initMap();load();loadArchiveCoverage();loadApiQuality();
