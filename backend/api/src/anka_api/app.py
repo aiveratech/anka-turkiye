@@ -323,7 +323,7 @@ async def ingest_modis_granule(payload: dict, request: Request):
             key: metadata[key] for key in (
                 "sensor", "source_dataset", "cloud_mask_byte_index",
                 "grid_resolution_km_at_nadir", "reprojected", "gibs_aligned",
-                "trailing_across_swath_pixels_dropped",
+                "trailing_across_swath_pixels_dropped", "source_feature_count", "spatial_subset",
             ) if key in metadata
         },
     }
