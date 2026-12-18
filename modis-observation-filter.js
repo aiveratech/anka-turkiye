@@ -44,6 +44,26 @@
   });
   return {valid:true,total:features.length,granules};
  }
+ function compareGranules(features,firstGranuleId,secondGranuleId,decoder){
+  if(!Array.isArray(features)||typeof decoder!=='function'||!firstGranuleId||!secondGranuleId||firstGranuleId===secondGranuleId)return {valid:false,reason:'invalid-comparison'};
+  const summarize=id=>{
+   const selected=features.filter(feature=>String(feature?.properties?.granule_id||feature?.properties?.source_file||'unknown-granule')===String(id));
+   if(!selected.length)return null;
+   let determined=0,clear=0,cloudy=0,undetermined=0;
+   for(const feature of selected){
+    const decoded=decoder(Number(feature?.properties?.cloud_mask_byte0));
+    if(!decoded?.valid)continue;
+    if(!decoded.determined){undetermined++;continue}
+    determined++;
+    if(decoded.confidence==='probably-clear'||decoded.confidence==='confident-clear')clear++;
+    if(decoded.confidence==='probably-cloudy'||decoded.confidence==='confident-cloudy')cloudy++;
+   }
+   return {granule_id:String(id),total:selected.length,determined,undetermined,clear,cloudy,clear_percent:determined?clear/determined*100:null,cloudy_percent:determined?cloudy/determined*100:null};
+  };
+  const first=summarize(firstGranuleId),second=summarize(secondGranuleId);
+  if(!first||!second)return {valid:false,reason:'granule-not-found'};
+  return {valid:true,first,second,delta:{total:second.total-first.total,determined:second.determined-first.determined,clear_percent:first.clear_percent===null||second.clear_percent===null?null:second.clear_percent-first.clear_percent,cloudy_percent:first.cloudy_percent===null||second.cloudy_percent===null?null:second.cloudy_percent-first.cloudy_percent},method:'per-granule aggregate; not pixel-aligned change detection'};
+ }
  function summarizeFeatures(features,decoder){
   if(!Array.isArray(features)||typeof decoder!=='function')return {valid:false,reason:'invalid-input'};
   const summary={valid:true,total:features.length,determined:0,undetermined:0,confidence:{'confident-cloudy':0,'probably-cloudy':0,'probably-clear':0,'confident-clear':0},dayNight:{day:0,night:0},surface:{water:0,coastal:0,desert:0,land:0},bounds:null};
@@ -79,5 +99,5 @@
   if(!Array.isArray(features))throw new TypeError('Invalid MODIS feature list');
   return {type:'FeatureCollection',name:'ANKA_MODIS_filtered_observations',metadata:{...metadata,exported_at:new Date().toISOString(),feature_count:features.length,geometry_semantics:'native-5km-swath-sample-points',reprojected:false,gibs_aligned:false},features};
  }
- return {filterFeatures,summarizeFeatures,summarizeGranules,exportCsv,exportGeoJson};
+ return {filterFeatures,summarizeFeatures,summarizeGranules,compareGranules,exportCsv,exportGeoJson};
 });
