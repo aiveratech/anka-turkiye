@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from pathlib import Path
+from numbers import Integral
 from typing import Any
 import re
 from datetime import datetime, timedelta, timezone
@@ -41,16 +42,23 @@ def read_cloud_mask_byte0(file_path: str | Path, dataset_name: str = "Cloud_Mask
         values = dataset.get()
         rows, columns = dimensions[1], dimensions[2]
         try:
-            actual_shape = (len(values), len(values[0]), len(values[0][0]))
-        except (TypeError, IndexError, KeyError) as exc:
+            actual_shape = (len(values), len(values[0]))
+            if any(len(byte_plane) != rows for byte_plane in values):
+                raise ValueError("ragged Cloud_Mask byte plane")
+            if any(len(row_values) != columns for byte_plane in values for row_values in byte_plane):
+                raise ValueError("ragged Cloud_Mask row")
+        except (TypeError, IndexError, KeyError, ValueError) as exc:
             raise ModisHdfError("Cloud_Mask data does not match its declared dimensions") from exc
-        if actual_shape != tuple(dimensions):
+        if actual_shape != (6, rows):
             raise ModisHdfError("Cloud_Mask data does not match its declared dimensions")
         byte0 = []
         for row in range(rows):
             output_row = []
             for column in range(columns):
-                value = int(values[0][row][column])
+                raw_value = values[0][row][column]
+                if isinstance(raw_value, bool) or not isinstance(raw_value, Integral):
+                    raise ModisHdfError("Cloud_Mask values must be integers")
+                value = int(raw_value)
                 if value < 0 or value > 255:
                     raise ModisHdfError("Cloud_Mask contains a value outside byte range")
                 output_row.append(value)
