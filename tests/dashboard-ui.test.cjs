@@ -165,3 +165,23 @@ test('MODIS clear-pixel policy excludes uncertain and undetermined observations'
   assert.equal(result.coverage, 0.25);
   assert.equal(modis.createClearPixelMask(pixels, { acceptedConfidence: ['unknown'] }).reason, 'invalid-confidence-policy');
 });
+
+test('MODIS cloud mask byte-array ingestion supports explicit offsets and strides', () => {
+  const modis = require('../modis-cloud-mask.js');
+  const bytes = new Uint8Array([99, 7, 99, 1, 99, 3]);
+  const result = modis.decodeCloudMaskBytes(bytes, { byteOffset: 1, pixelStride: 2, pixelCount: 3 });
+  assert.equal(result.valid, true);
+  assert.deepEqual(result.pixels.map(pixel => pixel.confidence), ['confident-clear', 'confident-cloudy', 'probably-cloudy']);
+  assert.equal(modis.decodeCloudMaskBytes(bytes, { byteOffset: -1 }).reason, 'invalid-layout');
+  assert.equal(modis.decodeCloudMaskBytes(new Uint8Array()).reason, 'invalid-byte-array');
+});
+
+test('MODIS swath and imagery must share date, CRS and exact pixel grid before masking', () => {
+  const modis = require('../modis-cloud-mask.js');
+  const grid = { date: '2026-12-17', crs: 'EPSG:3857', width: 2, height: 2, bbox: [0, 0, 100, 100], resolutionX: 50, resolutionY: 50 };
+  assert.equal(modis.validateSwathAlignment(grid, { ...grid }).valid, true);
+  assert.equal(modis.validateSwathAlignment(grid, { ...grid, date: '2026-12-18' }).reason, 'date-mismatch');
+  assert.equal(modis.validateSwathAlignment(grid, { ...grid, bbox: [1, 0, 100, 100] }).reason, 'extent-mismatch');
+  assert.equal(modis.validateSwathAlignment(grid, { ...grid, crs: 'EPSG:4326' }).reason, 'crs-mismatch');
+  assert.equal(modis.validateSwathAlignment(grid, { ...grid, width: 4 }).reason, 'dimension-mismatch');
+});
