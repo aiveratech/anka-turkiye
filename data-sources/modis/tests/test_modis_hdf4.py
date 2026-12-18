@@ -304,5 +304,27 @@ class ModisHdfReaderTests(unittest.TestCase):
             read_cloud_mask_byte0(self.path.with_name("missing-modis-file.hdf"))
 
 
+    def test_rejects_fractional_and_boolean_sampled_mask_values(self):
+        for invalid in (1.5, True, -1, 256):
+            grid = [[0] * 5 for _ in range(5)]
+            grid[2][2] = invalid
+            with self.subTest(value=invalid):
+                with self.assertRaisesRegex(ModisHdfError, "Cloud_Mask"):
+                    sample_cloud_mask_centers(grid, 1, 1)
+
+    def test_accepts_leap_year_day_366(self):
+        result = parse_modis_granule_identity(
+            "MOD35_L2.A2024366.2350.061.2024367000000.hdf"
+        )
+        self.assertEqual(result["acquisition_date"], "2024-12-31")
+        self.assertEqual(result["acquisition_time_utc"], "23:50")
+
+    def test_rejects_day_366_in_non_leap_year(self):
+        with self.assertRaisesRegex(ModisHdfError, "day-of-year"):
+            parse_modis_granule_identity(
+                "MOD35_L2.A2025366.1030.061.2025366000000.hdf"
+            )
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -172,7 +172,9 @@ def sample_cloud_mask_centers(
     This samples matching observations; it does not interpolate coordinates
     or reproject the swath.
     """
-    if not isinstance(geolocation_rows, int) or not isinstance(geolocation_columns, int):
+    if not isinstance(geolocation_rows, int) or isinstance(geolocation_rows, bool):
+        raise ModisHdfError("Geolocation dimensions must be integers")
+    if not isinstance(geolocation_columns, int) or isinstance(geolocation_columns, bool):
         raise ModisHdfError("Geolocation dimensions must be integers")
     if geolocation_rows <= 0 or geolocation_columns <= 0:
         raise ModisHdfError("Geolocation dimensions must be positive")
@@ -193,12 +195,16 @@ def sample_cloud_mask_centers(
     sampled = []
     for geo_row in range(geolocation_rows):
         source_row = geo_row * 5 + 2
-        sampled.append([
-            int(cloud_mask_byte0[source_row][geo_column * 5 + 2])
-            for geo_column in range(geolocation_columns)
-        ])
-    if any(value < 0 or value > 255 for row in sampled for value in row):
-        raise ModisHdfError("Cloud_Mask contains a value outside byte range")
+        output_row = []
+        for geo_column in range(geolocation_columns):
+            raw_value = cloud_mask_byte0[source_row][geo_column * 5 + 2]
+            if isinstance(raw_value, bool) or not isinstance(raw_value, Integral):
+                raise ModisHdfError("Cloud_Mask values must be integers")
+            value = int(raw_value)
+            if value < 0 or value > 255:
+                raise ModisHdfError("Cloud_Mask contains a value outside byte range")
+            output_row.append(value)
+        sampled.append(output_row)
     return {
         "valid": True,
         "byte0": sampled,
@@ -222,16 +228,16 @@ def parse_modis_granule_identity(source_file: str) -> dict[str, str | None]:
     if not match:
         return {"granule_id": Path(name).stem, "acquisition_date": None, "acquisition_time_utc": None}
     year, day_of_year, hhmm = match.groups()
+    year_number = int(year)
+    day_number = int(day_of_year)
     if int(hhmm[:2]) > 23 or int(hhmm[2:]) > 59:
         raise ModisHdfError("Invalid acquisition date/time in MODIS granule filename")
-    try:
-        instant = datetime(int(year), 1, 1, tzinfo=timezone.utc) + timedelta(
-            days=int(day_of_year) - 1, hours=int(hhmm[:2]), minutes=int(hhmm[2:])
-        )
-    except ValueError as exc:
-        raise ModisHdfError("Invalid acquisition date/time in MODIS granule filename") from exc
-    if int(day_of_year) < 1 or int(day_of_year) > (366 if instant.year % 4 == 0 and (instant.year % 100 != 0 or instant.year % 400 == 0) else 365):
+    is_leap_year = year_number % 4 == 0 and (year_number % 100 != 0 or year_number % 400 == 0)
+    if day_number < 1 or day_number > (366 if is_leap_year else 365):
         raise ModisHdfError("Invalid day-of-year in MODIS granule filename")
+    instant = datetime(year_number, 1, 1, tzinfo=timezone.utc) + timedelta(
+        days=day_number - 1, hours=int(hhmm[:2]), minutes=int(hhmm[2:])
+    )
     return {
         "granule_id": Path(name).stem,
         "acquisition_date": instant.date().isoformat(),
