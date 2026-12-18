@@ -7,7 +7,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from modis_hdf4 import ModisHdfError, read_cloud_mask_byte0, read_geolocation_5km, sample_cloud_mask_centers, build_geolocation_geojson, convert_hdf4_to_geojson
+from modis_hdf4 import ModisHdfError, read_cloud_mask_byte0, read_geolocation_5km, sample_cloud_mask_centers, build_geolocation_geojson, convert_hdf4_to_geojson, parse_modis_granule_identity
 
 
 class FakeDataset:
@@ -197,6 +197,26 @@ class ModisHdfReaderTests(unittest.TestCase):
     def test_conversion_rejects_source_as_output(self):
         with self.assertRaisesRegex(ModisHdfError, "differ from"):
             convert_hdf4_to_geojson(self.path, self.path)
+
+
+    def test_parses_standard_modis_granule_date_time_and_identity(self):
+        result = parse_modis_granule_identity("MOD35_L2.A2026362.1030.061.2026363000000.hdf")
+        self.assertEqual(result["granule_id"], "MOD35_L2.A2026362.1030.061.2026363000000")
+        self.assertEqual(result["acquisition_date"], "2026-12-28")
+        self.assertEqual(result["acquisition_time_utc"], "10:30")
+
+    def test_unknown_granule_filename_keeps_date_unknown(self):
+        result = parse_modis_granule_identity("local-file.hdf")
+        self.assertIsNone(result["acquisition_date"])
+        self.assertEqual(result["granule_id"], "local-file")
+
+    def test_rejects_invalid_day_of_year(self):
+        with self.assertRaisesRegex(ModisHdfError, "day-of-year"):
+            parse_modis_granule_identity("MOD35_L2.A2025366.1030.061.2025366000000.hdf")
+
+    def test_rejects_invalid_granule_time(self):
+        with self.assertRaisesRegex(ModisHdfError, "date/time"):
+            parse_modis_granule_identity("MOD35_L2.A2025362.2560.061.2025362000000.hdf")
 
     def test_rejects_missing_file(self):
         with self.assertRaisesRegex(ModisHdfError, "does not exist"):
