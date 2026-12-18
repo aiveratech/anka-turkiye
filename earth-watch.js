@@ -258,8 +258,8 @@ $('modisGeoJsonFile').addEventListener('change',event=>loadModisGeoJsonFile(even
 $('modisGranuleFilter').addEventListener('change',applyModisFilters);
 function compareSelectedModisGranules(){
  const first=$('modisCompareFirst').value,second=$('modisCompareSecond').value;
- const result=ANKA_MODIS_FILTER.compareGranules(modisGeoJsonFeatures,first,second,ANKA_MODIS_CLOUD_MASK.decodeCloudMaskByte0);
- if(!result.valid){$('modisCompareResult').textContent='Karşılaştırma yapılamadı: '+result.reason;return}
+ const result=ANKA_MODIS_FILTER.compareGranules(modisGeoJsonFeatures,first,second,ANKA_MODIS_CLOUD_MASK.decodeCloudMaskByte0,{minLatitude:$('modisMinLat').value,maxLatitude:$('modisMaxLat').value,minLongitude:$('modisMinLon').value,maxLongitude:$('modisMaxLon').value});
+ if(!result.valid){$('modisCompareResult').textContent='Karşılaştırma yapılamadı: '+(result.reason==='invalid-bounds'?'Coğrafi sınırları kontrol edin':result.reason);return}
  const fmt=value=>value===null?'—':value.toFixed(1)+'%';
  $('modisCompareResult').textContent=result.first.granule_id+': '+result.first.total.toLocaleString('tr-TR')+' nokta, açık '+fmt(result.first.clear_percent)+', bulutlu '+fmt(result.first.cloudy_percent)+' · '+result.second.granule_id+': '+result.second.total.toLocaleString('tr-TR')+' nokta, açık '+fmt(result.second.clear_percent)+', bulutlu '+fmt(result.second.cloudy_percent)+' · Açık oranı farkı: '+(result.delta.clear_percent===null?'—':(result.delta.clear_percent>0?'+':'')+result.delta.clear_percent.toFixed(1)+' puan');
 }
