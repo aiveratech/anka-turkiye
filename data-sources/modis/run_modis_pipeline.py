@@ -35,6 +35,41 @@ def _validate_api_url(value: str) -> str:
     return value.rstrip("/")
 
 
+def clip_geojson_to_turkey(payload: dict) -> dict:
+    """Keep native-swath sample points inside the LAADS Turkey discovery bbox."""
+    features = payload.get("features")
+    if not isinstance(features, list):
+        raise PipelineError("Converted GeoJSON has no feature list")
+    west, south, east, north = 25.0, 35.0, 45.0, 43.0
+    selected = []
+    for feature in features:
+        try:
+            coordinates = feature["geometry"]["coordinates"]
+            longitude, latitude = float(coordinates[0]), float(coordinates[1])
+        except (KeyError, TypeError, ValueError, IndexError) as exc:
+            raise PipelineError("Converted GeoJSON contains invalid point coordinates") from exc
+        if west <= longitude <= east and south <= latitude <= north:
+            selected.append(feature)
+    if not selected:
+        raise PipelineError("No MODIS sample points fall inside the Turkey discovery bounding box")
+    result = dict(payload)
+    result["features"] = selected
+    metadata = dict(payload.get("metadata") or {})
+    metadata["source_feature_count"] = len(features)
+    metadata["feature_count"] = len(selected)
+    metadata["spatial_subset"] = {
+        "type": "bounding_box",
+        "name": "Turkey discovery area",
+        "west": west,
+        "south": south,
+        "east": east,
+        "north": north,
+        "coordinate_reference_system": "OGC:CRS84",
+    }
+    result["metadata"] = metadata
+    return result
+
+
 def post_geojson(api_url: str, geojson_path: str | Path, *, timeout: int = 120) -> dict:
     """Submit one converted GeoJSON file to the existing MODIS granule endpoint."""
     base = _validate_api_url(api_url)
@@ -89,13 +124,13 @@ def run_one_granule(
         granule, raw_dir, token=token, max_bytes=max_bytes
     )
     geojson_path = processed_dir / (raw_path.stem + ".geojson")
-    conversion = convert_hdf4_to_geojson(raw_path, geojson_path)
+    conversion = convert_hdf4_to_geojson(raw_path, geojson_path)\n    converted_payload = json.loads(geojson_path.read_text(encoding="utf-8"))\n    clipped_payload = clip_geojson_to_turkey(converted_payload)\n    geojson_path.write_text(json.dumps(clipped_payload, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
     result = {
         "status": "converted",
         "granule_id": conversion["metadata"]["granule_id"],
         "source_file": raw_path.name,
         "source_sha256": conversion["metadata"]["source_sha256"],
-        "feature_count": conversion["feature_count"],
+        "feature_count": len(clipped_payload["features"]),\n        "source_feature_count": clipped_payload["metadata"]["source_feature_count"],\n        "spatial_subset": clipped_payload["metadata"]["spatial_subset"],
         "raw_file": str(raw_path),
         "geojson_file": str(geojson_path),
         "quality_status": conversion["metadata"]["quality_status"],
