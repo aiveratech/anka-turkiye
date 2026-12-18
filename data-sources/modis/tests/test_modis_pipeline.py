@@ -8,6 +8,26 @@ import run_modis_pipeline as pipeline
 
 
 class PipelineTests(unittest.TestCase):
+    def test_turkey_clip_preserves_source_provenance_and_filters_points(self):
+        payload = {
+            "type": "FeatureCollection",
+            "metadata": {"source_sha256": "c" * 64},
+            "features": [
+                {"type": "Feature", "geometry": {"type": "Point", "coordinates": [37.0, 39.0]}},
+                {"type": "Feature", "geometry": {"type": "Point", "coordinates": [10.0, 39.0]}},
+            ],
+        }
+        clipped = pipeline.clip_geojson_to_turkey(payload)
+        self.assertEqual(len(clipped["features"]), 1)
+        self.assertEqual(clipped["metadata"]["source_feature_count"], 2)
+        self.assertEqual(clipped["metadata"]["source_sha256"], "c" * 64)
+        self.assertEqual(clipped["metadata"]["spatial_subset"]["name"], "Turkey discovery area")
+
+    def test_turkey_clip_rejects_empty_intersection(self):
+        payload = {"features": [{"geometry": {"coordinates": [1.0, 1.0]}}], "metadata": {}}
+        with self.assertRaisesRegex(pipeline.PipelineError, "No MODIS sample points"):
+            pipeline.clip_geojson_to_turkey(payload)
+
     def test_api_url_requires_https_except_localhost(self):
         self.assertEqual(pipeline._validate_api_url("https://anka.example/"), "https://anka.example")
         self.assertEqual(pipeline._validate_api_url("http://localhost:8000"), "http://localhost:8000")
@@ -22,19 +42,37 @@ class PipelineTests(unittest.TestCase):
             with self.assertRaisesRegex(pipeline.PipelineError, "checksum"):
                 pipeline.post_geojson("http://localhost:8000", path)
 
-    def test_post_geojson_rejects_feature_count_above_api_limit_before_network(self):\n        with tempfile.TemporaryDirectory() as folder:\n            path = Path(folder) / "large.geojson"\n            payload = {"type": "FeatureCollection", "metadata": {"source_sha256": "a" * 64},\n                       "features": [{}] * (pipeline.MAX_API_FEATURES + 1)}\n            path.write_text(json.dumps(payload), encoding="utf-8")\n            with patch("run_modis_pipeline.urlopen") as open_url, \\\n                 self.assertRaisesRegex(pipeline.PipelineError, "spatially bounded"):\n                pipeline.post_geojson("http://localhost:8000", path)\n            open_url.assert_not_called()\n\n    def test_post_geojson_sends_payload_to_granule_endpoint(self):
+    def test_post_geojson_rejects_feature_count_above_api_limit_before_network(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "large.geojson"
+            payload = {
+                "type": "FeatureCollection",
+                "metadata": {"source_sha256": "a" * 64},
+                "features": [{}] * (pipeline.MAX_API_FEATURES + 1),
+            }
+            path.write_text(json.dumps(payload), encoding="utf-8")
+            with patch("run_modis_pipeline.urlopen") as open_url:
+                with self.assertRaisesRegex(pipeline.PipelineError, "spatially bounded"):
+                    pipeline.post_geojson("http://localhost:8000", path)
+            open_url.assert_not_called()
+
+    def test_post_geojson_sends_payload_to_granule_endpoint(self):
         with tempfile.TemporaryDirectory() as folder:
             path = Path(folder) / "granule.geojson"
-            payload = {"type": "FeatureCollection", "metadata": {"source_sha256": "a" * 64}, "features": []}
+            payload = {
+                "type": "FeatureCollection",
+                "metadata": {"source_sha256": "a" * 64},
+                "features": [{"type": "Feature"}],
+            }
             path.write_text(json.dumps(payload), encoding="utf-8")
             response = type("Response", (), {
                 "__enter__": lambda self: self,
                 "__exit__": lambda self, *args: None,
-                "read": lambda self: json.dumps({"data": {"stored_count": 0}, "request_id": "test"}).encode(),
+                "read": lambda self: json.dumps({"data": {"stored_count": 1}, "request_id": "test"}).encode(),
             })()
             with patch("run_modis_pipeline.urlopen", return_value=response) as open_url:
                 result = pipeline.post_geojson("http://localhost:8000", path)
-            self.assertEqual(result["data"]["stored_count"], 0)
+            self.assertEqual(result["data"]["stored_count"], 1)
             request = open_url.call_args.args[0]
             self.assertTrue(request.full_url.endswith("/sources/modis/granules/ingest"))
             self.assertEqual(request.get_method(), "POST")
@@ -48,19 +86,34 @@ class PipelineTests(unittest.TestCase):
                 "reprojected": False,
                 "gibs_aligned": False,
             }
-            with patch("run_modis_pipeline.discover_granules", return_value=[{"name": "one"}]) as discover, \
-                 patch("run_modis_pipeline.download_granule", return_value=Path(folder) / "one.hdf"), \
-                 patch("run_modis_pipeline.convert_hdf4_to_geojson", return_value={
-                     "metadata": fake_metadata, "feature_count": 2
-                 }), \
-                 patch("run_modis_pipeline.post_geojson", return_value={"data": {"stored_count": 2}}):
-                result = pipeline.run_one_granule(
-                    "2026-12-18", "2026-12-18", token="secret",
-                    output_dir=folder, api_url="http://localhost:8000"
-                )
+
+            def fake_convert(_source, destination):
+                destination = Path(destination)
+                destination.parent.mkdir(parents=True, exist_ok=True)
+                payload = {
+                    "type": "FeatureCollection",
+                    "metadata": fake_metadata,
+                    "features": [
+                        {"type": "Feature", "geometry": {"type": "Point", "coordinates": [37.0, 39.0]}},
+                        {"type": "Feature", "geometry": {"type": "Point", "coordinates": [38.0, 40.0]}},
+                        {"type": "Feature", "geometry": {"type": "Point", "coordinates": [10.0, 39.0]}},
+                    ],
+                }
+                destination.write_text(json.dumps(payload), encoding="utf-8")
+                return {"metadata": fake_metadata, "feature_count": 3}
+
+            with patch("run_modis_pipeline.discover_granules", return_value=[{"name": "one"}]) as discover:
+                with patch("run_modis_pipeline.download_granule", return_value=Path(folder) / "one.hdf"):
+                    with patch("run_modis_pipeline.convert_hdf4_to_geojson", side_effect=fake_convert):
+                        with patch("run_modis_pipeline.post_geojson", return_value={"data": {"stored_count": 2}}):
+                            result = pipeline.run_one_granule(
+                                "2026-12-18", "2026-12-18", token="secret",
+                                output_dir=folder, api_url="http://localhost:8000"
+                            )
             self.assertEqual(discover.call_args.kwargs["max_results"], 1)
             self.assertEqual(result["status"], "ingested")
             self.assertEqual(result["feature_count"], 2)
+            self.assertEqual(result["source_feature_count"], 3)
             self.assertFalse(result["gibs_aligned"])
 
 
