@@ -23,6 +23,7 @@ jobs:
           python -m pip install --upgrade pip
           python -m pip install -e engines/data-engine
           python -m pip install -e data-sources/afad
+          python -m pip install -e data-sources/modis
           python -m pip install -e "backend/api[test]"
       - name: Check dashboard JavaScript syntax
         run: node --check app.js
@@ -34,6 +35,8 @@ jobs:
         run: python -m unittest discover -s engines/data-engine/tests -v
       - name: Test AFAD adapter
         run: python -m unittest discover -s data-sources/afad/tests -v
+      - name: Test MODIS HDF4 adapter
+        run: python -m unittest discover -s data-sources/modis/tests -v
       - name: Test backend API
         run: python -m unittest discover -s backend/api/tests -v
 
