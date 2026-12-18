@@ -141,6 +141,21 @@ class ApiApplicationTests(unittest.TestCase):
         listing = self.client.get("/observations?source_id=nasa-modis-mod35-l2")
         self.assertEqual(listing.json()["count"], 0)
 
+    def test_modis_granule_rejects_changed_source_checksum(self):
+        first = self.modis_geojson()
+        response = self.client.post("/sources/modis/granules/ingest", json=first)
+        self.assertEqual(response.status_code, 201)
+        changed = self.modis_geojson()
+        changed["metadata"]["source_sha256"] = "b" * 64
+        conflict = self.client.post("/sources/modis/granules/ingest", json=changed)
+        self.assertEqual(conflict.status_code, 409)
+        listing = self.client.get("/observations?source_id=nasa-modis-mod35-l2")
+        self.assertEqual(listing.json()["count"], 1)
+        manifest = self.client.get(
+            "/sources/nasa-modis-mod35-l2/granules/MOD35_L2.A2026352.1010.061.test"
+        )
+        self.assertEqual(manifest.json()["data"]["source_sha256"], "a" * 64)
+
     def test_modis_granule_ingestion_rejects_wrong_product(self):
         payload = self.modis_geojson()
         payload["metadata"]["product"] = "MOD06_L2"
