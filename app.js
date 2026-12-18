@@ -257,3 +257,21 @@ setInterval(loadAfadEarthquakes,60000);
  await refresh();
  window.setInterval(refresh,60000);
 })();
+
+/* Stored source coverage; deliberately not represented as upstream uptime. */
+(async function initSourceStatus(){
+ const root=document.getElementById('sourceStatusList');if(!root)return;
+ const updated=document.getElementById('sourceStatusUpdated');
+ const base=(window.ANKA_API_BASE_URL||'').replace(/\/$/,'');
+ if(!base){root.textContent='API adresi yapılandırılmadı.';return}
+ const esc=v=>String(v??'—').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+ const date=v=>v?new Intl.DateTimeFormat('tr-TR',{dateStyle:'medium',timeStyle:'short'}).format(new Date(v)):'Kayıt yok';
+ async function refresh(){try{
+  const response=await fetch(base+'/sources/status',{headers:{Accept:'application/json'},cache:'no-store'});
+  if(!response.ok)throw Error('HTTP '+response.status);
+  const body=await response.json();if(body.status_scope!=='local_storage_only'||!Array.isArray(body.data))throw Error('Invalid status payload');
+  root.innerHTML=body.data.map(s=>'<article class="source-status-item"><div class="source-status-name"><i class="'+(s.status==='has_stored_data'?'has-data':'no-data')+'"></i><b>'+esc(s.label)+'</b></div><div class="source-status-metrics"><span><b>'+esc(s.stored_record_count)+'</b> kayıt</span>'+(s.granule_manifest_count===null?'':'<span><b>'+esc(s.granule_manifest_count)+'</b> granül manifesti</span>')+'<span>Son gözlem: '+esc(date(s.newest_observed_at))+'</span><span>Son kayıt: '+esc(date(s.last_ingested_at||s.manifest_last_ingested_at))+'</span></div><small>'+(s.status==='has_stored_data'?'ANKA deposunda kayıt mevcut':'Henüz kayıt yok')+'</small></article>').join('');
+  if(updated)updated.textContent='Son kontrol: '+new Intl.DateTimeFormat('tr-TR',{timeStyle:'short'}).format(new Date());
+ }catch(e){root.textContent='Kaynak kayıt durumu alınamadı.';if(updated)updated.textContent='Kontrol başarısız'}}
+ await refresh();window.setInterval(refresh,60000);
+})();
