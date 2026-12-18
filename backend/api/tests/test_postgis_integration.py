@@ -180,6 +180,55 @@ class PostGisRepositoryTests(unittest.IsolatedAsyncioTestCase):
         )
 
 
+    async def test_atomic_granule_ingestion_rejects_checksum_collision(self):
+        granule = {
+            "source_id": self.source_id,
+            "granule_id": "MOD35_L2.A2026352.1010.061.atomic",
+            "source_file": "MOD35_L2.A2026352.1010.061.atomic.hdf",
+            "source_sha256": "a" * 64,
+            "product": "MOD35_L2",
+            "acquisition_at": datetime(2026, 12, 18, 10, 10, tzinfo=timezone.utc),
+            "grid": "native-modis-5km-swath",
+            "sampling": "center-1km-pixel-3x3-per-5km-cell",
+            "quality_status": "unverified",
+            "feature_count": 1,
+            "conversion_metadata": {"reprojected": False},
+        }
+        source = {
+            "source_id": self.source_id,
+            "display_name": "ANKA PostGIS Integration Test",
+            "license_ref": "test-only",
+            "attribution": "ANKA CI",
+        }
+        observation = {
+            "source_id": self.source_id,
+            "source_record_id": granule["granule_id"] + ":0:0",
+            "observed_at": granule["acquisition_at"],
+            "ingested_at": datetime.now(timezone.utc),
+            "measurement_type": "satellite.cloud_mask.byte0",
+            "value": {"cloud_mask_byte0": 127},
+            "unit": None,
+            "geometry": {"type": "Point", "coordinates": [37.0, 39.7]},
+            "quality": "unverified",
+            "license_ref": "test-only",
+        }
+        self.assertEqual(
+            await self.repository.ingest_source_granule(source, granule, [observation]), 1
+        )
+        with self.assertRaisesRegex(ValueError, "different source_sha256"):
+            await self.repository.ingest_source_granule(
+                source, {**granule, "source_sha256": "b" * 64},
+                [{**observation, "source_record_id": granule["granule_id"] + ":1:0"}],
+            )
+        stored = await self.repository.get_source_granule(
+            self.source_id, granule["granule_id"]
+        )
+        self.assertEqual(stored["source_sha256"], "a" * 64)
+        rows = await self.repository.list_observations(
+            source_id=self.source_id, measurement_type="satellite.cloud_mask.byte0"
+        )
+        self.assertEqual(len(rows), 1)
+
     async def test_source_granule_manifest_upsert_and_lookup(self):
         manifest = {
             "source_id": self.source_id,
