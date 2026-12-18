@@ -131,3 +131,14 @@
 .quality-record small{font-size:8px;color:#71849a;line-height:1.4}
 .quality-record>i{font-style:normal;font-size:8px;font-weight:700;color:#087f98;white-space:nowrap}
 .quality-record:hover{border-color:#159db8;background:#f1fbfc}
+
+
+/* Quality-aware map controls and marker legend */
+.quality-map-filter{display:flex;align-items:center;gap:8px;flex-wrap:wrap;width:100%;padding:8px 0;color:#526b80;font-size:9px;font-weight:700}
+.quality-map-filter select{max-width:100%;border:1px solid #dce6ee;border-radius:6px;padding:7px 9px;background:#fff;color:#29445e;font:9px Inter}
+.quality-map-legend{display:flex!important;align-items:center;gap:7px!important;flex-wrap:wrap;width:100%;font-size:8px;color:#71849a}
+.quality-map-legend>i{display:inline-block;width:8px;height:8px;border-radius:50%;margin-left:3px}
+.quality-map-legend .complete{background:#159b78}
+.quality-map-legend .partial{background:#e2a13a}
+.quality-map-legend .invalid{background:#d94b57}
+.quality-map-legend .unassessed{background:#28c6d8}
