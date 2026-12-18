@@ -85,3 +85,9 @@ A successful synthetic/unit test is not evidence of a successful live NASA
 download. Live operation still requires a valid LAADS token, a real granule,
 working HDF4 dependencies, and an accessible ANKA API. The first real run
 should be performed manually and its returned request ID and manifest checked.
+
+**API capacity guard:** the current backend ingestion route accepts at most 10,000
+features per granule. The pipeline checks this before sending any request and
+fails safely when a converted swath exceeds the limit. This avoids partial or
+misleading manifest writes; spatially bounded/partitioned granule ingestion is
+a separate backend capability still to be implemented.
