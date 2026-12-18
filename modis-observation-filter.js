@@ -55,7 +55,7 @@
    if(!decoded?.valid)continue;
    rows.push([coords[0],coords[1],decoded.rawByte,decoded.determined,decoded.confidence,decoded.dayNight,decoded.sunglint,decoded.snowIce,decoded.landWater,p.swath_row,p.swath_column,p.source_file].map(quote).join(','));
   }
-  return '\\uFEFF'+rows.join('\\r\\n');
+  return '\uFEFF'+rows.join('\r\n');
  }
  function exportGeoJson(features,metadata={}){
   if(!Array.isArray(features))throw new TypeError('Invalid MODIS feature list');
