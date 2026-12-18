@@ -49,3 +49,12 @@
 .province-trend-row>div>span{display:flex;flex-direction:column;justify-content:flex-end;align-items:center;min-width:15px;height:52px;position:relative}
 .province-trend-row>div>span>i{display:block;width:9px;min-height:3px;border-radius:3px 3px 0 0;background:linear-gradient(180deg,#21c2d0,#1185ad)}
 .province-trend-row>div>span>small{position:absolute;top:55px;font-size:7px;color:var(--muted,#667);white-space:nowrap}
+
+
+/* Earth Watch record integrity diagnostics */
+.quality{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px 18px;align-items:center;padding:13px 17px;margin:0 0 13px;border-left:3px solid #159db8}
+.quality small{display:block;font-size:8px;font-weight:800;letter-spacing:1px;color:#159db8}
+.quality strong,.quality b{display:block;font-size:17px;margin:4px 0;color:#18334d;font-variant-numeric:tabular-nums}
+.quality span{display:block;font-size:9px;color:#8092a4}
+.quality p{grid-column:1/-1;margin:2px 0 0;font-size:8px;line-height:1.5;color:#788da1}
+@media(max-width:560px){.quality{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.quality p{font-size:8px}}
