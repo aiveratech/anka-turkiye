@@ -44,25 +44,35 @@
   });
   return {valid:true,total:features.length,granules};
  }
- function compareGranules(features,firstGranuleId,secondGranuleId,decoder){
+ function compareGranules(features,firstGranuleId,secondGranuleId,decoder,bounds={}){
   if(!Array.isArray(features)||typeof decoder!=='function'||!firstGranuleId||!secondGranuleId||firstGranuleId===secondGranuleId)return {valid:false,reason:'invalid-comparison'};
+  const limits={minLatitude:bounds.minLatitude==null||bounds.minLatitude===''?null:Number(bounds.minLatitude),maxLatitude:bounds.maxLatitude==null||bounds.maxLatitude===''?null:Number(bounds.maxLatitude),minLongitude:bounds.minLongitude==null||bounds.minLongitude===''?null:Number(bounds.minLongitude),maxLongitude:bounds.maxLongitude==null||bounds.maxLongitude===''?null:Number(bounds.maxLongitude)};
+  for(const [key,value] of Object.entries(limits))if(value!==null&&(!Number.isFinite(value)||(key.toLowerCase().includes('latitude')?(value< -90||value>90):(value< -180||value>180))))return {valid:false,reason:'invalid-bounds'};
+  if(limits.minLatitude!==null&&limits.maxLatitude!==null&&limits.minLatitude>limits.maxLatitude)return {valid:false,reason:'invalid-bounds'};
+  if(limits.minLongitude!==null&&limits.maxLongitude!==null&&limits.minLongitude>limits.maxLongitude)return {valid:false,reason:'invalid-bounds'};
+  const inBounds=feature=>{
+   const coords=feature?.geometry?.coordinates;
+   if(!Array.isArray(coords)||!Number.isFinite(Number(coords[0]))||!Number.isFinite(Number(coords[1])))return false;
+   const lon=Number(coords[0]),lat=Number(coords[1]);
+   return (limits.minLatitude===null||lat>=limits.minLatitude)&&(limits.maxLatitude===null||lat<=limits.maxLatitude)&&(limits.minLongitude===null||lon>=limits.minLongitude)&&(limits.maxLongitude===null||lon<=limits.maxLongitude);
+  };
   const summarize=id=>{
-   const selected=features.filter(feature=>String(feature?.properties?.granule_id||feature?.properties?.source_file||'unknown-granule')===String(id));
+   const selected=features.filter(feature=>String(feature?.properties?.granule_id||feature?.properties?.source_file||'unknown-granule')===String(id)&&inBounds(feature));
    if(!selected.length)return null;
-   let determined=0,clear=0,cloudy=0,undetermined=0;
+   let determined=0,clear=0,cloudy=0,undetermined=0,invalid=0;
    for(const feature of selected){
     const decoded=decoder(Number(feature?.properties?.cloud_mask_byte0));
-    if(!decoded?.valid)continue;
+    if(!decoded?.valid){invalid++;continue}
     if(!decoded.determined){undetermined++;continue}
     determined++;
     if(decoded.confidence==='probably-clear'||decoded.confidence==='confident-clear')clear++;
     if(decoded.confidence==='probably-cloudy'||decoded.confidence==='confident-cloudy')cloudy++;
    }
-   return {granule_id:String(id),total:selected.length,determined,undetermined,clear,cloudy,clear_percent:determined?clear/determined*100:null,cloudy_percent:determined?cloudy/determined*100:null};
+   return {granule_id:String(id),total:selected.length,determined,undetermined,invalid,clear,cloudy,clear_percent:determined?clear/determined*100:null,cloudy_percent:determined?cloudy/determined*100:null};
   };
   const first=summarize(firstGranuleId),second=summarize(secondGranuleId);
   if(!first||!second)return {valid:false,reason:'granule-not-found'};
-  return {valid:true,first,second,delta:{total:second.total-first.total,determined:second.determined-first.determined,clear_percent:first.clear_percent===null||second.clear_percent===null?null:second.clear_percent-first.clear_percent,cloudy_percent:first.cloudy_percent===null||second.cloudy_percent===null?null:second.cloudy_percent-first.cloudy_percent},method:'per-granule aggregate; not pixel-aligned change detection'};
+  return {valid:true,first,second,bounds:limits,delta:{total:second.total-first.total,determined:second.determined-first.determined,clear_percent:first.clear_percent===null||second.clear_percent===null?null:second.clear_percent-first.clear_percent,cloudy_percent:first.cloudy_percent===null||second.cloudy_percent===null?null:second.cloudy_percent-first.cloudy_percent},method:'same geographic bounds; per-granule aggregate; not pixel-aligned change detection'};
  }
  function summarizeFeatures(features,decoder){
   if(!Array.isArray(features)||typeof decoder!=='function')return {valid:false,reason:'invalid-input'};
