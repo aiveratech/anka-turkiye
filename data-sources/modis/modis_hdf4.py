@@ -284,10 +284,14 @@ def convert_hdf4_to_geojson(input_path: str | Path, output_path: str | Path) -> 
     sampled = sample_cloud_mask_centers(
         mask["byte0"], geolocation["rows"], geolocation["columns"]
     )
-    identity = parse_modis_granule_identity(source.name)\n    geojson = build_geolocation_geojson(\n        sampled["byte0"], geolocation["latitude"], geolocation["longitude"], source.name, identity\n    )
+    identity = parse_modis_granule_identity(source.name)
+    geojson = build_geolocation_geojson(
+        sampled["byte0"], geolocation["latitude"], geolocation["longitude"], source.name, identity
+    )
     geojson["metadata"].update({
         "product": "MOD35_L2",
-        "sensor": "Terra MODIS",\n        **identity,
+        "sensor": "Terra MODIS",
+        **identity,
         "source_file": source.name,
         "source_dataset": "Cloud_Mask",
         "cloud_mask_byte_index": 0,
