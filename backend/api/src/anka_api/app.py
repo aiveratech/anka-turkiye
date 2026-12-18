@@ -1059,7 +1059,14 @@ async def observation_quality(
             and (observed_from is None or _parse_observed_at(item["observed_at"]) >= observed_from)
             and (observed_to is None or _parse_observed_at(item["observed_at"]) <= observed_to)
         ]
-        rows.sort(key=lambda item: _parse_observed_at(item["observed_at"]), reverse=True)
+        rows.sort(
+            key=lambda item: (
+                _parse_observed_at(item["observed_at"]),
+                str(item.get("source_id") or ""),
+                str(item.get("source_record_id") or ""),
+            ),
+            reverse=True,
+        )
         rows = rows[offset:offset + limit + 1]
 
     has_more = len(rows) > limit
