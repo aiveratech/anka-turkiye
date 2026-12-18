@@ -87,6 +87,7 @@ async function loadApiQuality(offset=qualityPageOffset){
   qualityPageOffset=Number(payload.offset??offset)||0;qualityPageItems=reports.map(report=>report.observation).filter(Boolean);
   qualityHasMore=Boolean(payload.has_more);qualityNextOffset=Number.isInteger(payload.next_offset)?payload.next_offset:null;
   qualityByRecordId=new Map(reports.filter(report=>report.observation?.source_record_id).map(report=>[String(report.observation.source_record_id),{assessment:report.assessment,findings:(report.findings||[]).map(item=>item.code)}]));
+  $('exportQualityCsv').disabled=!qualityPageItems.length;
   $('apiQualityTotal').textContent=Number(payload.total||0).toLocaleString('tr-TR');
   $('apiQualityPage').textContent='Sayfa '+(Math.floor(qualityPageOffset/qualityPageSize)+1)+' · '+qualityPageItems.length.toLocaleString('tr-TR')+' kayıt incelendi';
   $('qualityPrevious').disabled=qualityPageOffset===0;
@@ -119,7 +120,7 @@ async function loadApiQuality(offset=qualityPageOffset){
   }));
   $('apiQualityNotice').textContent=(payload.notice||'')+' Toplam eşleşen kayıt: '+Number(payload.total||0).toLocaleString('tr-TR')+'. Bu sayfada '+qualityPageItems.length.toLocaleString('tr-TR')+' kayıt incelendi; kalite CSV yalnızca bu sayfayı dışa aktarır.';
   renderMap(currentItems);
- }catch(error){if(token!==qualityRequestToken)return;console.warn('ANKA API quality assessment unavailable',error);qualityByRecordId=new Map();qualityPageItems=[];qualityHasMore=false;qualityNextOffset=null;$('apiQualityTotal').textContent='—';$('apiQualityPage').textContent='Sayfalama bilgisi alınamadı';$('apiQualityFindings').textContent='API kalite değerlendirmesi alınamadı.';$('apiQualityNotice').textContent='Kalite API uç noktasına erişilemedi. Yerel biçimsel kontroller ayrı olarak gösterilmeye devam eder.'}
+ }catch(error){if(token!==qualityRequestToken)return;console.warn('ANKA API quality assessment unavailable',error);qualityByRecordId=new Map();qualityPageItems=[];qualityHasMore=false;qualityNextOffset=null;$('apiQualityTotal').textContent='—';$('apiQualityPage').textContent='Sayfalama bilgisi alınamadı';$('exportQualityCsv').disabled=true;$('apiQualityFindings').textContent='API kalite değerlendirmesi alınamadı.';$('apiQualityNotice').textContent='Kalite API uç noktasına erişilemedi. Yerel biçimsel kontroller ayrı olarak gösterilmeye devam eder.'}
  finally{if(token===qualityRequestToken&&button){button.disabled=false;button.textContent='↻ Yenile'}}
 }
 function renderQuality(items){
@@ -130,7 +131,7 @@ function renderQuality(items){
  $('qualityIds').textContent=result.identifiedRecords.toLocaleString('tr-TR')+' / '+result.total.toLocaleString('tr-TR');
  $('qualityNotice').textContent='Biçimsel kontrol: '+result.missingOrInvalidCoordinates+' koordinat, '+result.missingOrInvalidTimestamps+' zaman ve '+result.missingRecordIds+' kayıt kimliği eksik/geçersiz; '+result.unverified+' kayıt doğrulanmamış. Bu kontroller kaynağın doğruluğunu kanıtlamaz.';
 }
-function render(){const items=filtered();currentItems=items;renderQuality(items);$('exportCsv').disabled=!items.length;$('exportQualityCsv').disabled=!items.length;renderProvinceChoropleth(items);$('total').textContent=items.length;$('mapCount').textContent=items.length+' gözlem';const mags=items.map(x=>Number(x.value.magnitude));$('largest').textContent=mags.length?Math.max(...mags).toFixed(1):'—';const depths=items.map(x=>Number(x.value.depth_km)).filter(Number.isFinite);$('depth').textContent=depths.length?(depths.reduce((a,b)=>a+b,0)/depths.length).toFixed(1)+' km':'—';$('latest').textContent=items.length?fmt(items[0].observed_at):'—';renderDistribution(items);renderProvinces(items);renderProvinceComparison(items);renderProvinceTrend(items);renderTimeline(items);renderEvents(items);renderMap(items);renderDensity();loadFusion()}
+function render(){const items=filtered();currentItems=items;renderQuality(items);$('exportCsv').disabled=!items.length;$('exportQualityCsv').disabled=!qualityPageItems.length;renderProvinceChoropleth(items);$('total').textContent=items.length;$('mapCount').textContent=items.length+' gözlem';const mags=items.map(x=>Number(x.value.magnitude));$('largest').textContent=mags.length?Math.max(...mags).toFixed(1):'—';const depths=items.map(x=>Number(x.value.depth_km)).filter(Number.isFinite);$('depth').textContent=depths.length?(depths.reduce((a,b)=>a+b,0)/depths.length).toFixed(1)+' km':'—';$('latest').textContent=items.length?fmt(items[0].observed_at):'—';renderDistribution(items);renderProvinces(items);renderProvinceComparison(items);renderProvinceTrend(items);renderTimeline(items);renderEvents(items);renderMap(items);renderDensity();loadFusion()}
 const PROVINCE_GEOJSON_URL='https://raw.githubusercontent.com/theaiagent/turkiye_iller_geojson/31d266493c7093f1be484b181bb91ec4bf0a232b/turkiye_iller.geojson';
 async function renderProvinceChoropleth(items){
  if(!viewer)return;
