@@ -27,6 +27,8 @@ jobs:
           python -m pip install -e "backend/api[test]"
       - name: Check dashboard JavaScript syntax
         run: node --check app.js
+      - name: Check Earth Watch JavaScript syntax
+        run: node --check earth-watch.js
       - name: Test dashboard UI wiring
         run: node --test tests/dashboard-ui.test.cjs
       - name: Test Earth Watch CSV export
