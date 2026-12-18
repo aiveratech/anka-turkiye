@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from pathlib import Path
+import hashlib
 from numbers import Integral
 from typing import Any
 import re
@@ -327,6 +328,11 @@ def convert_hdf4_to_geojson(input_path: str | Path, output_path: str | Path) -> 
         mask["byte0"], geolocation["rows"], geolocation["columns"]
     )
     identity = parse_modis_granule_identity(source.name)
+    source_digest = hashlib.sha256()
+    with source.open("rb") as source_stream:
+        for chunk in iter(lambda: source_stream.read(1024 * 1024), b""):
+            source_digest.update(chunk)
+    source_sha256 = source_digest.hexdigest()
     geojson = build_geolocation_geojson(
         sampled["byte0"], geolocation["latitude"], geolocation["longitude"], source.name, identity
     )
@@ -335,6 +341,7 @@ def convert_hdf4_to_geojson(input_path: str | Path, output_path: str | Path) -> 
         "sensor": "Terra MODIS",
         **identity,
         "source_file": source.name,
+        "source_sha256": source_sha256,
         "source_dataset": "Cloud_Mask",
         "cloud_mask_byte_index": 0,
         "sampling": sampled["sampling"],

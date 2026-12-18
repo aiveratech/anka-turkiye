@@ -1,4 +1,5 @@
 import sys
+import hashlib
 import tempfile
 import json
 import types
@@ -245,6 +246,7 @@ class ModisHdfReaderTests(unittest.TestCase):
             self.assertEqual(result["feature_count"], 4)
             self.assertEqual(payload["features"][0]["properties"]["cloud_mask_byte0"], 22)
             self.assertEqual(payload["metadata"]["product"], "MOD35_L2")
+            self.assertEqual(payload["metadata"]["source_sha256"], hashlib.sha256(b"fake HDF4 test fixture").hexdigest())
             self.assertFalse(payload["metadata"]["gibs_aligned"])
 
     def test_conversion_rejects_source_as_output(self):
