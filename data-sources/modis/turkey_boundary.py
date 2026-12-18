@@ -6,6 +6,8 @@ performs point-in-polygon filtering only; it does not reproject or alter samples
 from __future__ import annotations
 
 import json
+import hashlib
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from urllib.parse import urlsplit
 from urllib.request import Request, urlopen
@@ -13,6 +15,7 @@ from urllib.request import Request, urlopen
 METADATA_URL = "https://www.geoboundaries.org/api/current/gbOpen/TUR/ADM0/"
 MAX_BOUNDARY_BYTES = 20_000_000
 ALLOWED_HOST = "www.geoboundaries.org"
+CACHE_MAX_AGE = timedelta(days=30)
 
 
 class BoundaryError(RuntimeError):
@@ -42,11 +45,21 @@ def load_turkey_boundary(cache_dir: str | Path) -> tuple[dict, dict]:
     metadata_path = cache / "geoBoundaries-TUR-ADM0.metadata.json"
     if geometry_path.is_file() and metadata_path.is_file():
         try:
-            metadata = json.loads(metadata_path.read_text(encoding="utf-8"))
-            geometry = json.loads(geometry_path.read_text(encoding="utf-8"))
+            cache_record = json.loads(metadata_path.read_text(encoding="utf-8"))
+            metadata = cache_record["source_metadata"]
+            geometry_bytes = geometry_path.read_bytes()
+            expected_hash = cache_record["geometry_sha256"]
+            cached_at = datetime.fromisoformat(cache_record["cached_at"])
+            if cached_at.tzinfo is None:
+                raise BoundaryError("Boundary cache timestamp must include a timezone")
+            if datetime.now(timezone.utc) - cached_at.astimezone(timezone.utc) > CACHE_MAX_AGE:
+                raise BoundaryError("Boundary cache is older than the allowed freshness window")
+            if hashlib.sha256(geometry_bytes).hexdigest() != expected_hash:
+                raise BoundaryError("Boundary cache checksum mismatch")
+            geometry = json.loads(geometry_bytes.decode("utf-8"))
             _validate_boundary(geometry, metadata)
-            return geometry, _provenance(metadata)
-        except (OSError, json.JSONDecodeError, BoundaryError):
+            return geometry, _provenance(metadata, expected_hash, cached_at)
+        except (OSError, KeyError, TypeError, ValueError, json.JSONDecodeError, BoundaryError):
             geometry_path.unlink(missing_ok=True)
             metadata_path.unlink(missing_ok=True)
 
@@ -67,13 +80,23 @@ def load_turkey_boundary(cache_dir: str | Path) -> tuple[dict, dict]:
     except (UnicodeDecodeError, json.JSONDecodeError) as exc:
         raise BoundaryError("geoBoundaries geometry is invalid JSON") from exc
     _validate_boundary(geometry, metadata)
-    geometry_path.write_text(json.dumps(geometry, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
-    metadata_path.write_text(json.dumps(metadata, ensure_ascii=False, indent=2), encoding="utf-8")
-    return geometry, _provenance(metadata)
+    geometry_bytes = json.dumps(geometry, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+    geometry_hash = hashlib.sha256(geometry_bytes).hexdigest()
+    cached_at = datetime.now(timezone.utc)
+    geometry_path.write_bytes(geometry_bytes)
+    metadata_path.write_text(json.dumps({
+        "source_metadata": metadata,
+        "geometry_sha256": geometry_hash,
+        "cached_at": cached_at.isoformat(),
+    }, ensure_ascii=False, indent=2), encoding="utf-8")
+    return geometry, _provenance(metadata, geometry_hash, cached_at)
 
 
-def _provenance(metadata: dict) -> dict:
+def _provenance(metadata: dict, geometry_hash: str, cached_at: datetime) -> dict:
     return {
+        "geometry_sha256": geometry_hash,
+        "cached_at": cached_at.isoformat(),
+        "cache_max_age_days": int(CACHE_MAX_AGE.total_seconds() // 86400),
         "type": "administrative_boundary",
         "provider": "geoBoundaries",
         "release_type": "gbOpen",
