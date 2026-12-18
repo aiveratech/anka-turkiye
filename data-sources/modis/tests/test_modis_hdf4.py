@@ -1,12 +1,13 @@
 import sys
 import tempfile
+import json
 import types
 import unittest
 from pathlib import Path
 from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from modis_hdf4 import ModisHdfError, read_cloud_mask_byte0, read_geolocation_5km, sample_cloud_mask_centers, build_geolocation_geojson
+from modis_hdf4 import ModisHdfError, read_cloud_mask_byte0, read_geolocation_5km, sample_cloud_mask_centers, build_geolocation_geojson, convert_hdf4_to_geojson
 
 
 class FakeDataset:
@@ -153,6 +154,49 @@ class ModisHdfReaderTests(unittest.TestCase):
             build_geolocation_geojson([[1, 2]], [[40.0]], [[30.0, 31.0]])
         with self.assertRaisesRegex(ModisHdfError, "WGS84"):
             build_geolocation_geojson([[1]], [[95.0]], [[30.0]])
+
+
+    def test_end_to_end_conversion_writes_geojson_and_metadata(self):
+        class ConverterHandle:
+            def __init__(self):
+                self.closed = False
+            def select(self, name):
+                if name == "Cloud_Mask":
+                    values = [[[0] * 10 for _ in range(10)] for _ in range(6)]
+                    for row in range(10):
+                        for column in range(10):
+                            values[0][row][column] = row * 10 + column
+                    return FakeDataset(dimensions=(6, 10, 10), values=values)
+                if name == "Latitude":
+                    return FakeDataset(dimensions=(2, 2), values=[[10.0, 11.0], [12.0, 13.0]])
+                if name == "Longitude":
+                    return FakeDataset(dimensions=(2, 2), values=[[30.0, 31.0], [32.0, 33.0]])
+                raise KeyError(name)
+            def end(self):
+                self.closed = True
+        handle = ConverterHandle()
+        sd_module = types.ModuleType("pyhdf.SD")
+        sd_module.SD = lambda path, mode: handle
+        sd_module.SDC = types.SimpleNamespace(READ=1)
+        package = types.ModuleType("pyhdf")
+        package.__path__ = []
+        with tempfile.TemporaryDirectory() as directory:
+            source = Path(directory) / "granule.hdf"
+            output = Path(directory) / "out" / "granule.geojson"
+            source.write_bytes(b"fake HDF4 test fixture")
+            with patch.dict(sys.modules, {"pyhdf": package, "pyhdf.SD": sd_module}):
+                result = convert_hdf4_to_geojson(source, output)
+            self.assertTrue(handle.closed)
+            self.assertTrue(output.is_file())
+            payload = json.loads(output.read_text(encoding="utf-8"))
+            self.assertEqual(result["feature_count"], 4)
+            self.assertEqual(payload["features"][0]["properties"]["cloud_mask_byte0"], 22)
+            self.assertEqual(payload["metadata"]["product"], "MOD35_L2")
+            self.assertFalse(payload["metadata"]["gibs_aligned"])
+
+    def test_conversion_rejects_source_as_output(self):
+        with self.assertRaisesRegex(ModisHdfError, "differ from"):
+            convert_hdf4_to_geojson(self.path, self.path)
 
     def test_rejects_missing_file(self):
         with self.assertRaisesRegex(ModisHdfError, "does not exist"):
