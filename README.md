@@ -8,7 +8,7 @@ ANKA; deprem, çevre, hava, su ve afet dayanıklılığı verilerini kaynakları
 
 ## Mevcut sürüm
 
-Depodaki `index.html`, `styles.css` ve `app.js` mobil uyumlu web prototipini içerir. Prototipte CesiumJS harita görünümü, geoBoundaries idari sınır katmanı ve ANKA Backend API üzerinden AFAD deprem gözlemlerini haritada ve olay listesinde gösteren ilk katman bulunur. Deprem katmanı API'nin AFAD senkronizasyon uç noktasını çağırır; API ile web istemcisi aynı origin'de değilse `window.ANKA_API_BASE_URL` yapılandırılmalıdır.
+Depodaki `index.html`, `styles.css` ve `app.js` mobil uyumlu web prototipini içerir. Prototipte CesiumJS 2D/3D harita görünümü, OpenStreetMap ve NASA GIBS MODIS Terra gerçek renkli uydu altlığı arasında geçiş, geoBoundaries idari sınır katmanı ve ANKA Backend API üzerinden AFAD deprem gözlemlerini haritada ve olay listesinde gösteren ilk katman bulunur. Deprem katmanı API'nin AFAD senkronizasyon uç noktasını çağırır; API ile web istemcisi aynı origin'de değilse `window.ANKA_API_BASE_URL` yapılandırılmalıdır.
 
 **Üretim durumu:** Bu prototip henüz üretime hazır bir platform değildir. API tarafında kalıcı PostGIS yazımı, kaynak kayıt kimliğiyle mükerrer kayıt kontrolü, sunucu taraflı tarih/il/büyüklük filtreleri ve il bazlı deprem özeti kodlanmıştır. Ancak migration'lar canlı veritabanına uygulanmamış, canlı sunucuya dağıtım ve tarayıcı doğrulaması yapılmamış, otomatik testler henüz çalıştırılmamıştır. AFAD son kayıt senkronizasyonu eksiksiz tarihsel arşiv anlamına gelmez. Dış veri servisleri için erişim, lisans ve yeniden kullanım koşulları doğrulanmadan canlı entegrasyon taahhüt edilmez. Veri alınamadığında arayüz bunu açıkça belirtmelidir.
 
