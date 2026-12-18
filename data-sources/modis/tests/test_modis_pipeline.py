@@ -1,6 +1,7 @@
 import json
 import tempfile
 import unittest
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from unittest.mock import patch
 
@@ -168,6 +169,37 @@ class PipelineTests(unittest.TestCase):
                 refreshed, _ = load_turkey_boundary(folder)
                 self.assertEqual(refreshed, geometry)
                 self.assertEqual(read_url.call_count, 2)
+
+    def test_boundary_cache_expiry_and_future_timestamp_force_refresh(self):
+        metadata = {
+            "boundaryISO": "TUR",
+            "boundaryType": "ADM0",
+            "boundaryID": "TUR-ADM0-test",
+            "simplifiedGeometryGeoJSON": "https://www.geoboundaries.org/data/snapshots/test.geojson",
+        }
+        geometry = sample_boundary()
+        with tempfile.TemporaryDirectory() as folder:
+            with patch("turkey_boundary._read_url", side_effect=[
+                json.dumps(metadata).encode(), json.dumps(geometry).encode()
+            ]):
+                load_turkey_boundary(folder)
+
+            metadata_path = Path(folder) / "geoBoundaries-TUR-ADM0.metadata.json"
+            for cached_at in (
+                (datetime.now(timezone.utc) - timedelta(days=31)).isoformat(),
+                (datetime.now(timezone.utc) + timedelta(days=1)).isoformat(),
+            ):
+                with self.subTest(cached_at=cached_at):
+                    record = json.loads(metadata_path.read_text(encoding="utf-8"))
+                    record["cached_at"] = cached_at
+                    metadata_path.write_text(json.dumps(record), encoding="utf-8")
+                    with patch("turkey_boundary._read_url", side_effect=[
+                        json.dumps(metadata).encode(), json.dumps(geometry).encode()
+                    ]) as read_url:
+                        refreshed, provenance = load_turkey_boundary(folder)
+                    self.assertEqual(refreshed, geometry)
+                    self.assertEqual(read_url.call_count, 2)
+                    self.assertEqual(provenance["cache_max_age_days"], 30)
 
 
 if __name__ == "__main__":
