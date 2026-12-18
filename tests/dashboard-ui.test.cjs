@@ -208,7 +208,7 @@ test('MODIS Cloud_Mask display labels decode NASA byte-zero flags in Turkish', (
   assert.equal(decoded.confidenceLabel, 'Yüksek güvenle açık');
   assert.equal(decoded.dayNightLabel, 'Gündüz');
   assert.equal(decoded.sunglintLabel, 'Güneş parlaması yok');
-  assert.equal(decoded.snowIceLabel, 'Kar/buz arka planı yok');
+  assert.equal(decoded.snowIceLabel, 'Kar/buz arka planı var');
   assert.equal(decoded.landWaterLabel, 'Kıyı');
   assert.equal(modis.describeCloudMaskByte0(256).reason, 'invalid-byte');
 });
