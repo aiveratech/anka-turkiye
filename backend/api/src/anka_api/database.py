@@ -15,6 +15,62 @@ class ObservationRepository:
     def __init__(self, pool: asyncpg.Pool) -> None:
         self._pool = pool
 
+    async def create_ingestion_run(self, run: dict[str, Any]) -> dict[str, Any]:
+        async with self._pool.acquire() as connection:
+            row = await connection.fetchrow(
+                """
+                INSERT INTO source_ingestion_runs
+                    (run_id, source_id, operation, status, started_at, request_id, parameters)
+                VALUES ($1, $2, $3, 'running', $4, $5, $6::jsonb)
+                RETURNING *
+                """,
+                run["run_id"], run["source_id"], run["operation"], run["started_at"],
+                run.get("request_id"), json.dumps(run.get("parameters", {})),
+            )
+        return dict(row)
+
+    async def finish_ingestion_run(self, run_id: str, result: dict[str, Any]) -> dict[str, Any] | None:
+        async with self._pool.acquire() as connection:
+            row = await connection.fetchrow(
+                """
+                UPDATE source_ingestion_runs
+                SET status = $2, completed_at = $3, records_fetched = $4,
+                    records_inserted = $5, error_code = $6, error_message = $7,
+                    duration_ms = $8
+                WHERE run_id = $1 AND status = 'running'
+                RETURNING *
+                """,
+                run_id, result["status"], result["completed_at"],
+                result.get("records_fetched", 0), result.get("records_inserted", 0),
+                result.get("error_code"), result.get("error_message"),
+                result.get("duration_ms"),
+            )
+        return dict(row) if row else None
+
+    async def list_ingestion_runs(
+        self, *, source_id: str | None = None, limit: int = 50
+    ) -> list[dict[str, Any]]:
+        async with self._pool.acquire() as connection:
+            rows = await connection.fetch(
+                """
+                SELECT run_id, source_id, operation, status, started_at, completed_at,
+                    records_fetched, records_inserted, error_code, error_message,
+                    duration_ms, request_id, parameters
+                FROM source_ingestion_runs
+                WHERE ($1::text IS NULL OR source_id = $1)
+                ORDER BY started_at DESC
+                LIMIT $2
+                """,
+                source_id, limit,
+            )
+        result = []
+        for row in rows:
+            item = dict(row)
+            if isinstance(item.get("parameters"), str):
+                item["parameters"] = json.loads(item["parameters"])
+            result.append(item)
+        return result
+
     async def register_source(self, source: dict[str, Any]) -> None:
         async with self._pool.acquire() as connection:
             await connection.execute(
