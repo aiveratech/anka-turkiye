@@ -83,14 +83,16 @@ async function loadApiQuality(){
   const findings=new Map();reports.forEach(report=>(report.findings||[]).forEach(item=>findings.set(item.code,(findings.get(item.code)||0)+1)));
   const labels={future_observation:'Gelecek zaman damgası',stale_observation:'Eski gözlem',missing_source_record_id:'Kaynak kayıt kimliği eksik',missing_coordinates:'Koordinat eksik',source_quality_not_verified:'Kaynak durumu doğrulanmamış'};
   const rows=[...findings.entries()].sort((a,b)=>b[1]-a[1]);
-  const summary=rows.length?'<b>Bulgular</b>'+rows.map(([code,count])=>'<span><i>'+esc(labels[code]||code)+'</i><strong>'+count.toLocaleString('tr-TR')+'</strong></span>').join(''):'<b>Toplu bulgu</b><span>Bu sorguda bulgu bildirilmedi.</span>';\n  const mapFilter='<label class="quality-map-filter">Harita filtresi <select id="qualityMapFilter"><option value="all">Tüm kalite durumları</option><option value="complete">Tam</option><option value="partial">Kısmi</option><option value="invalid">Geçersiz</option><option value="unassessed">Değerlendirme dışı</option></select></label>';
+  const summary=rows.length?'<b>Bulgular</b>'+rows.map(([code,count])=>'<span><i>'+esc(labels[code]||code)+'</i><strong>'+count.toLocaleString('tr-TR')+'</strong></span>').join(''):'<b>Toplu bulgu</b><span>Bu sorguda bulgu bildirilmedi.</span>';
+  const mapFilter='<label class="quality-map-filter">Harita filtresi <select id="qualityMapFilter"><option value="all">Tüm kalite durumları</option><option value="complete">Tam</option><option value="partial">Kısmi</option><option value="invalid">Geçersiz</option><option value="unassessed">Değerlendirme dışı</option></select></label>';
   const affected=reports.map((report,index)=>({report,index,observation:report.observation||{}})).filter(item=>(item.report.findings||[]).length);
   const records=affected.slice(0,12).map(({report,observation})=>{
    const id=observation.source_record_id||'Kimlik yok';
    const issue=(report.findings||[]).map(item=>labels[item.code]||item.code).join(' · ');
    return '<button type="button" class="quality-record" data-quality-record="'+esc(observation.source_record_id||'')+'"><span><b>'+esc(id)+'</b><small>'+esc(observation.observed_at?fmt(observation.observed_at):'Zaman yok')+' · '+esc(report.assessment)+'</small><small>'+esc(issue)+'</small></span><i>Haritada göster</i></button>';
   }).join('');
-  $('apiQualityFindings').innerHTML=summary+mapFilter+'<span class="quality-map-legend"><i class="complete"></i>Tam <i class="partial"></i>Kısmi <i class="invalid"></i>Geçersiz <i class="unassessed"></i>Değerlendirme dışı</span>'+(records?'<div class="quality-record-list"><b>Bulgu içeren kayıtlar · ilk 12</b>'+records+'</div>':'');\n  const mapFilterSelect=$('qualityMapFilter');mapFilterSelect.value=qualityMapFilter;mapFilterSelect.addEventListener('change',()=>{qualityMapFilter=mapFilterSelect.value;renderMap(currentItems)});
+  $('apiQualityFindings').innerHTML=summary+mapFilter+'<span class="quality-map-legend"><i class="complete"></i>Tam <i class="partial"></i>Kısmi <i class="invalid"></i>Geçersiz <i class="unassessed"></i>Değerlendirme dışı</span>'+(records?'<div class="quality-record-list"><b>Bulgu içeren kayıtlar · ilk 12</b>'+records+'</div>':'');
+  const mapFilterSelect=$('qualityMapFilter');mapFilterSelect.value=qualityMapFilter;mapFilterSelect.addEventListener('change',()=>{qualityMapFilter=mapFilterSelect.value;renderMap(currentItems)});
   $('apiQualityFindings').querySelectorAll('[data-quality-record]').forEach(button=>button.addEventListener('click',()=>{
    const recordId=button.dataset.qualityRecord;
    const item=allItems.find(row=>String(row.source_record_id||'')===recordId);
