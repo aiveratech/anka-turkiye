@@ -13,6 +13,34 @@ class ModisHdfError(ValueError):
     """Raised when a MOD35_L2 HDF4 file cannot be read safely."""
 
 
+def decode_cloud_mask_byte0(value: int) -> dict[str, Any]:
+    """Decode documented MOD35_L2 first-byte flags without inventing a score."""
+    if isinstance(value, bool) or not isinstance(value, Integral) or not 0 <= int(value) <= 255:
+        raise ModisHdfError("Cloud_Mask byte 0 must be an integer from 0 to 255")
+    raw = int(value)
+    determined = bool(raw & 0b00000001)
+    confidence_code = (raw >> 1) & 0b11
+    confidence_labels = {
+        0: "confident_cloudy",
+        1: "uncertain",
+        2: "probably_clear",
+        3: "confident_clear",
+    }
+    surface_labels = {0: "water", 1: "coastal", 2: "desert", 3: "land"}
+    return {
+        "status": "determined" if determined else "not_determined",
+        "cloudiness_code": confidence_code if determined else None,
+        "cloudiness": confidence_labels[confidence_code] if determined else "not_determined",
+        "day_night": ("day" if raw & 0b00001000 else "night") if determined else None,
+        "sunglint": (not bool(raw & 0b00010000)) if determined else None,
+        "snow_ice_background": (not bool(raw & 0b00100000)) if determined else None,
+        "surface_type_code": ((raw >> 6) & 0b11) if determined else None,
+        "surface_type": surface_labels[(raw >> 6) & 0b11] if determined else None,
+        "interpretation_source": "NASA MOD35_L2 Cloud_Mask byte 0 bit definitions",
+        "is_independent_validation": False,
+    }
+
+
 def read_cloud_mask_byte0(file_path: str | Path, dataset_name: str = "Cloud_Mask") -> dict[str, Any]:
     """Read byte 0 from the six-byte-per-pixel Cloud_Mask SDS.
 
@@ -290,6 +318,7 @@ def build_geolocation_geojson(
                 "geometry": {"type": "Point", "coordinates": [lon, lat]},
                 "properties": {
                     "cloud_mask_byte0": mask_value,
+                    "cloud_mask_interpretation": decode_cloud_mask_byte0(mask_value),
                     "swath_row": row,
                     "swath_column": column,
                     "grid_resolution_km_at_nadir": 5,

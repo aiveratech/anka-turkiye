@@ -8,7 +8,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from modis_hdf4 import ModisHdfError, read_cloud_mask_byte0, read_geolocation_5km, sample_cloud_mask_centers, build_geolocation_geojson, convert_hdf4_to_geojson, parse_modis_granule_identity
+from modis_hdf4 import ModisHdfError, read_cloud_mask_byte0, read_geolocation_5km, sample_cloud_mask_centers, build_geolocation_geojson, convert_hdf4_to_geojson, parse_modis_granule_identity, decode_cloud_mask_byte0
 
 
 class FakeDataset:
@@ -63,6 +63,25 @@ class ModisHdfReaderTests(unittest.TestCase):
             result = read_cloud_mask_byte0(self.path)
         self.assertTrue(handle.closed)
         return result
+
+    def test_decodes_mod35_byte0_flags_and_gates_undetermined_pixels(self):
+        decoded = decode_cloud_mask_byte0(245)
+        self.assertEqual(decoded["status"], "determined")
+        self.assertEqual(decoded["cloudiness"], "probably_clear")
+        self.assertEqual(decoded["day_night"], "night")
+        self.assertFalse(decoded["sunglint"])
+        self.assertFalse(decoded["snow_ice_background"])
+        self.assertEqual(decoded["surface_type"], "land")
+        undetermined = decode_cloud_mask_byte0(254)
+        self.assertEqual(undetermined["status"], "not_determined")
+        self.assertIsNone(undetermined["cloudiness_code"])
+        self.assertIsNone(undetermined["day_night"])
+        self.assertIsNone(undetermined["surface_type"])
+
+    def test_decoder_rejects_invalid_byte_values(self):
+        for value in (True, -1, 256, 1.5):
+            with self.subTest(value=value), self.assertRaises(ModisHdfError):
+                decode_cloud_mask_byte0(value)
 
     def test_extracts_first_byte_without_claiming_georeferencing(self):
         result = self.run_reader(FakeDataset())

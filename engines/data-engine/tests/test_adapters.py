@@ -83,6 +83,30 @@ class SourceAdapterFusionTests(unittest.TestCase):
         self.assertNotEqual(fused.observations[0].measurement_type,
                             fused.observations[1].measurement_type)
 
+    def test_preserves_modis_cloud_mask_interpretation_as_provenance(self):
+        payload = {
+            "type": "FeatureCollection",
+            "metadata": {
+                "product": "MOD35_L2", "grid": "native-modis-5km-swath",
+                "reprojected": False, "granule_id": "granule-1",
+                "acquisition_date": "2026-12-18", "acquisition_time_utc": "09:50",
+            },
+            "features": [{
+                "type": "Feature",
+                "geometry": {"type": "Point", "coordinates": [37.0, 39.0]},
+                "properties": {
+                    "cloud_mask_byte0": 245, "swath_row": 0, "swath_column": 0,
+                    "cloud_mask_interpretation": {
+                        "status": "determined", "cloudiness": "probably_clear",
+                        "is_independent_validation": False,
+                    },
+                },
+            }],
+        }
+        observations = adapt_modis_geojson(payload, ingested_at=INGESTED)
+        self.assertEqual(observations[0].value["cloud_mask_interpretation"]["cloudiness"], "probably_clear")
+        self.assertFalse(observations[0].value["cloud_mask_interpretation"]["is_independent_validation"])
+
     def test_rejects_malformed_modis_source_sha256(self):
         payload = {
             "type": "FeatureCollection",
