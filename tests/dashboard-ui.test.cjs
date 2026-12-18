@@ -343,7 +343,7 @@ test('MODIS pass comparison reports aggregate clear and cloudy percentage-point 
  assert.ok(Math.abs(result.first.clear_percent-(200/3))<1e-9);
  assert.equal(result.second.clear_percent,50);
  assert.ok(Math.abs(result.delta.clear_percent-(50-200/3))<1e-9);
- assert.equal(result.method,'per-granule aggregate; not pixel-aligned change detection');
+ assert.equal(result.method,'same geographic bounds; per-granule aggregate; not pixel-aligned change detection');
  const regional=filter.compareGranules(features,'pass-a','pass-b',modis.decodeCloudMaskByte0,{minLatitude:38,maxLatitude:39.5,minLongitude:34,maxLongitude:35.5});
  assert.equal(regional.valid,true);assert.equal(regional.first.total,2);assert.equal(regional.second.total,1);
  assert.equal(regional.method,'same geographic bounds; per-granule aggregate; not pixel-aligned change detection');
