@@ -37,3 +37,32 @@ missing, corrupt, incompatible, or non-MOD35_L2 file, the test fails.
 - A passing run validates file readability and conversion structure; it does
   not by itself validate cloud-class interpretation or geographic accuracy
   against an independently trusted reference.
+
+
+## Ingest converted GeoJSON into ANKA
+
+After converting a genuine MOD35_L2 granule with `convert_mod35.py`, send the
+resulting GeoJSON FeatureCollection to the API:
+
+```bash
+curl -X POST "$ANKA_API_URL/sources/modis/mod35-l2/ingest" \
+  -H "Content-Type: application/json" \
+  --data-binary @granule.geojson
+```
+
+The ingestion endpoint validates the MOD35_L2 product metadata, native 5-km
+swath declaration, acquisition timestamp, point coordinates, and raw byte-0
+range. It accepts at most 5,000 features per request. Larger granules must be
+split into independently valid FeatureCollections while retaining the same
+granule identity and original swath row/column indices.
+
+Each observation is keyed by
+`nasa-modis-mod35-l2 + granule_id + swath_row + swath_column`, so retrying a
+request updates the same source records instead of creating duplicates.
+Observations remain `unverified`; the endpoint does not classify cloud
+conditions, infer impacts, or independently validate scientific meaning.
+
+The API persists records in PostGIS when configured. Without a configured
+database it uses the in-memory prototype store, which is not durable across
+process restarts. This endpoint ingests converted files supplied by the caller;
+it does not download granules from NASA.
