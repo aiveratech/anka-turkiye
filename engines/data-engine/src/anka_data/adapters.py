@@ -128,7 +128,7 @@ def adapt_modis_geojson(
                 "source_file": properties.get("source_file") or metadata.get("source_file"),
                 "source_sha256": metadata.get("source_sha256"),
                 "sampling": metadata.get("sampling"),
-                "quality_status": metadata.get("quality_status", "raw-source-values-not-independent-validation"),
+                "quality_status": metadata.get("quality_status", "raw-source-values-not-independent-validation"),\n                "spatial_subset": metadata.get("spatial_subset"),
             },
             "unit": "byte",
             "longitude": coordinates[0],
