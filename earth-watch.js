@@ -220,7 +220,7 @@ async function loadModisGeoJsonFile(file){
   if(modisGeoJsonLayer)viewer.dataSources.remove(modisGeoJsonLayer,true);
   modisGeoJsonLayer=dataSource;modisGeoJsonFeatures=parsed.features.slice();viewer.dataSources.add(dataSource);
   await viewer.flyTo(dataSource,{duration:1.1});
-  status.textContent=parsed.features.length.toLocaleString('tr-TR')+' MODIS noktası · '+file.name;
+  const acquisition=parsed.metadata?.acquisition_date?(parsed.metadata.acquisition_date+' '+(parsed.metadata.acquisition_time_utc||'')+' UTC'):'Tarih bilgisi yok';\n  const granule=parsed.metadata?.granule_id||file.name;\n  status.textContent=parsed.features.length.toLocaleString('tr-TR')+' MODIS noktası · '+acquisition+' · '+granule;
   clear.disabled=false;applyModisFilters();viewer.scene.requestRender();
  }catch(error){console.error('MODIS GeoJSON load failed',error);status.textContent='Yüklenemedi: '+error.message}
 }
