@@ -81,6 +81,20 @@ class ModisHdfReaderTests(unittest.TestCase):
         with self.assertRaisesRegex(ModisHdfError, "outside byte range"):
             self.run_reader(FakeDataset(values=values))
 
+    def test_rejects_fractional_and_boolean_cloud_mask_values(self):
+        for invalid in (1.5, True):
+            values = FakeDataset().values
+            values[0][0][0] = invalid
+            with self.subTest(value=invalid):
+                with self.assertRaisesRegex(ModisHdfError, "values must be integers"):
+                    self.run_reader(FakeDataset(values=values))
+
+    def test_rejects_ragged_cloud_mask_rows(self):
+        values = FakeDataset().values
+        values[0][1].pop()
+        with self.assertRaisesRegex(ModisHdfError, "does not match its declared dimensions"):
+            self.run_reader(FakeDataset(values=values))
+
     def test_rejects_cloud_mask_data_shape_mismatch_and_closes_handle(self):
         dataset = FakeDataset(dimensions=(6, 2, 3), values=[[[1, 2, 3]] for _ in range(6)])
         handle = FakeHandle(dataset)
