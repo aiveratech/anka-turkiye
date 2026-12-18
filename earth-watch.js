@@ -233,7 +233,7 @@ $('clearModisGeoJson').addEventListener('click',()=>{
 function applyModisFilters(){
  if(!modisGeoJsonLayer)return;
  const options={
-  confidence:$('modisConfidence').value,dayNight:$('modisDayNight').value,surface:$('modisSurface').value,
+  confidence:$('modisConfidence').value,determinedOnly:$('modisDeterminedOnly').checked,dayNight:$('modisDayNight').value,surface:$('modisSurface').value,
   minLatitude:$('modisMinLat').value,maxLatitude:$('modisMaxLat').value,
   minLongitude:$('modisMinLon').value,maxLongitude:$('modisMaxLon').value
  };
@@ -254,7 +254,7 @@ function applyModisFilters(){
  $('exportModisCsv').disabled=!summary.total;$('exportModisGeoJson').disabled=!summary.total;
  viewer.scene.requestRender();
 }
-['modisConfidence','modisDayNight','modisSurface','modisMinLat','modisMaxLat','modisMinLon','modisMaxLon'].forEach(id=>$(id).addEventListener('input',applyModisFilters));
+['modisConfidence','modisDeterminedOnly','modisDayNight','modisSurface','modisMinLat','modisMaxLat','modisMinLon','modisMaxLon'].forEach(id=>$(id).addEventListener('input',applyModisFilters));
 
 function downloadModisFile(content,type,filename){
  const blob=new Blob([content],{type}),url=URL.createObjectURL(blob),link=document.createElement('a');
@@ -271,7 +271,7 @@ $('exportModisGeoJson').addEventListener('click',()=>{
  downloadModisFile(JSON.stringify(geojson,null,2),'application/geo+json;charset=utf-8;','anka-modis-filtered.geojson');
 });
 $('resetModisFilters').addEventListener('click',()=>{
- $('modisConfidence').value='all';$('modisDayNight').value='all';$('modisSurface').value='all';
+ $('modisConfidence').value='all';$('modisDeterminedOnly').checked=false;$('modisDayNight').value='all';$('modisSurface').value='all';
  ['modisMinLat','modisMaxLat','modisMinLon','modisMaxLon'].forEach(id=>$(id).value='');
  applyModisFilters();
 });
