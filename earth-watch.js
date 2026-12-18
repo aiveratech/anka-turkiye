@@ -74,7 +74,8 @@ async function loadApiQuality(){
   const period=$('period').value;if(period!=='all')params.set('observed_from',new Date(Date.now()-Number(period)*3600000).toISOString());
   const response=await fetch(API+'/observations/quality?'+params.toString(),{headers:{Accept:'application/json'}});
   if(!response.ok)throw Error('quality HTTP '+response.status);
-  const payload=await response.json(),counts=payload.assessment_counts||{},reports=Array.isArray(payload.reports)?payload.reports:[];\n  qualityByRecordId=new Map(reports.filter(report=>report.observation?.source_record_id).map(report=>[String(report.observation.source_record_id),{assessment:report.assessment,findings:(report.findings||[]).map(item=>item.code)}]));
+  const payload=await response.json(),counts=payload.assessment_counts||{},reports=Array.isArray(payload.reports)?payload.reports:[];
+  qualityByRecordId=new Map(reports.filter(report=>report.observation?.source_record_id).map(report=>[String(report.observation.source_record_id),{assessment:report.assessment,findings:(report.findings||[]).map(item=>item.code)}]));
   $('apiQualityTotal').textContent=Number(payload.total||0).toLocaleString('tr-TR');
   $('apiQualityComplete').textContent=Number(counts.complete||0).toLocaleString('tr-TR');
   $('apiQualityPartial').textContent=Number(counts.partial||0).toLocaleString('tr-TR');
