@@ -94,7 +94,7 @@ a separate backend capability still to be implemented.
 
 ## Spatial subset semantics
 
-The pipeline retains only native 5-km sample points whose centers fall inside the same broad Turkey bounding box used for LAADS discovery (W25–E45, S35–N43). It records both the pre-filter source feature count and the ingested feature count, plus the exact bounding-box definition in granule conversion metadata and each observation value. This is a rectangular discovery/ingestion AOI, not an administrative Turkey boundary; points outside it remain in the downloaded source file but are not uploaded. If the clipped subset still exceeds the API's 10,000-feature limit, upload is refused without sending a request.
+The LAADS discovery request still uses a broad Turkey-region bounding box (W25–E45, S35–N43) to find candidate granules. Before upload, the pipeline now retains only native 5-km sample points inside the geoBoundaries Turkey ADM0 polygon. The pre-filter source feature count, post-filter feature count and boundary provenance are recorded in conversion metadata and each observation value. This ADM0 geometry is a 2021-source boundary and is not asserted to represent a legally authoritative current border. If the filtered subset still exceeds the API's 10,000-feature limit, upload is refused without sending a request.
 
 
 ### Türkiye ADM0 idari sınırıyla MODIS alt kümeleme
