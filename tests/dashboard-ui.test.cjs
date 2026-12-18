@@ -395,3 +395,19 @@ test('Earth Watch exposes the stored cross-source fusion layer and explicit scop
  assert.match(earthJs,/nedensellik veya risk tahmini değildir/);
  assert.match(earthJs,/fusionObservationIndex/);
 });
+
+test('dashboard exposes recent ingestion history with honest AFAD scope', () => {
+  const html = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
+  const script = fs.readFileSync(path.join(__dirname, '..', 'ingestion-history.js'), 'utf8');
+  const css = fs.readFileSync(path.join(__dirname, '..', 'ingestion-history.css'), 'utf8');
+  for (const id of ['ingestionHistoryList', 'ingestionHistoryUpdated']) assert.match(html, new RegExp('id="' + id + '"'));
+  assert.match(html, /ingestion-history\.js/);
+  assert.match(html, /ingestion-history\.css/);
+  assert.match(script, /\/sources\/ingestion-runs\?source_id=afad-earthquake&limit=8/);
+  assert.match(script, /records_fetched/);
+  assert.match(script, /records_inserted/);
+  assert.match(script, /duration_ms/);
+  assert.match(script, /run\.error_message/);
+  assert.match(script, /setInterval\(refresh,60000\)/);
+  assert.match(css, /\.ingestion-state\.failed/);
+});
