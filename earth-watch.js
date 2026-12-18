@@ -1,4 +1,4 @@
-const API=(window.ANKA_API_BASE_URL||'').replace(/\/$/,'');const $=id=>document.getElementById(id);let allItems=[];let currentItems=[];let viewer=null;let layer=null;let densityLayer=[];let densityRequestToken=0;let densityEnabled=false;let densityCacheKey=null;let mapClickHandler=null;let mapRenderToken=0;let timelineRequestToken=0;let provinceBoundaryLayer=null;let provinceBoundaryPromise=null;let provinceChoroplethEnabled=true;let provinceRenderToken=0;let modisGeoJsonLayer=null;let modisGeoJsonFeatures=[];let modisFilteredFeatures=[];let fusionEntities=[];let fusionRequestToken=0;let fusionEnabled=true;let qualityByRecordId=new Map();let qualityMapFilter='all';
+const API=(window.ANKA_API_BASE_URL||'').replace(/\/$/,'');const $=id=>document.getElementById(id);let allItems=[];let currentItems=[];let viewer=null;let layer=null;let densityLayer=[];let densityRequestToken=0;let densityEnabled=false;let densityCacheKey=null;let mapClickHandler=null;let mapRenderToken=0;let timelineRequestToken=0;let provinceBoundaryLayer=null;let provinceBoundaryPromise=null;let provinceChoroplethEnabled=true;let provinceRenderToken=0;let modisGeoJsonLayer=null;let modisGeoJsonFeatures=[];let modisFilteredFeatures=[];let fusionEntities=[];let fusionRequestToken=0;let fusionEnabled=true;let qualityByRecordId=new Map();let qualityPageItems=[];let qualityPageOffset=0;let qualityPageSize=100;let qualityHasMore=false;let qualityNextOffset=null;let qualityRequestToken=0;let qualityMapFilter='all';
 const esc=v=>String(v??'—').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const dateOf=v=>new Date(v);const fmt=v=>{const d=dateOf(v);return Number.isNaN(d.getTime())?'Tarih yok':new Intl.DateTimeFormat('tr-TR',{dateStyle:'short',timeStyle:'short',timeZone:'Europe/Istanbul'}).format(d)};
 function renderArchiveCoverage(payload){const data=payload?.data||{};$('archiveCount').textContent=Number.isFinite(Number(data.record_count))?Number(data.record_count).toLocaleString('tr-TR'):'—';$('archiveProvinces').textContent=Number.isFinite(Number(data.province_count))?Number(data.province_count).toLocaleString('tr-TR'):'—';const oldest=data.oldest_observed_at?fmt(data.oldest_observed_at):'En eski kayıt yok';const newest=data.newest_observed_at?fmt(data.newest_observed_at):'En yeni kayıt yok';$('archiveRange').textContent=oldest+' – '+newest;$('archiveNotice').textContent=payload?.notice||'Arşiv kapsamı bilgisi mevcut değil.'}
@@ -68,22 +68,29 @@ function exportFilteredCsv(){
  document.body.appendChild(link);link.click();link.remove();URL.revokeObjectURL(url);
 }
 function exportQualityCsv(){
- const exportItems=ANKA_CSV_EXPORT.filterQualityItems(currentItems,qualityByRecordId,qualityMapFilter);
+ const exportItems=ANKA_CSV_EXPORT.filterQualityItems(qualityPageItems,qualityByRecordId,qualityMapFilter);
  const csv=ANKA_CSV_EXPORT.buildQualityCsv(exportItems,qualityByRecordId);
  const blob=new Blob([csv],{type:'text/csv;charset=utf-8;'}),url=URL.createObjectURL(blob),link=document.createElement('a');
  link.href=url;link.download='anka-earth-watch-quality-'+new Date().toISOString().slice(0,10)+'.csv';
  document.body.appendChild(link);link.click();link.remove();URL.revokeObjectURL(url);
 }
-async function loadApiQuality(){
- const button=$('refreshQuality');if(button){button.disabled=true;button.textContent='Yükleniyor…'}
+async function loadApiQuality(offset=qualityPageOffset){
+ const token=++qualityRequestToken,button=$('refreshQuality');if(button){button.disabled=true;button.textContent='Yükleniyor…'}
+ $('qualityPrevious').disabled=true;$('qualityNext').disabled=true;
  try{
-  const params=new URLSearchParams({source_id:'afad-earthquake',measurement_type:'earthquake',limit:'500',max_age_seconds:'86400',future_tolerance_seconds:'300'});
+  const params=new URLSearchParams({source_id:'afad-earthquake',measurement_type:'earthquake',limit:String(qualityPageSize),offset:String(offset),max_age_seconds:'86400',future_tolerance_seconds:'300'});
   const period=$('period').value;if(period!=='all')params.set('observed_from',new Date(Date.now()-Number(period)*3600000).toISOString());
   const response=await fetch(API+'/observations/quality?'+params.toString(),{headers:{Accept:'application/json'}});
   if(!response.ok)throw Error('quality HTTP '+response.status);
-  const payload=await response.json(),counts=payload.assessment_counts||{},reports=Array.isArray(payload.reports)?payload.reports:[];
+  const payload=await response.json();if(token!==qualityRequestToken)return;
+  const counts=payload.assessment_counts||{},reports=Array.isArray(payload.reports)?payload.reports:[];
+  qualityPageOffset=Number(payload.offset??offset)||0;qualityPageItems=reports.map(report=>report.observation).filter(Boolean);
+  qualityHasMore=Boolean(payload.has_more);qualityNextOffset=Number.isInteger(payload.next_offset)?payload.next_offset:null;
   qualityByRecordId=new Map(reports.filter(report=>report.observation?.source_record_id).map(report=>[String(report.observation.source_record_id),{assessment:report.assessment,findings:(report.findings||[]).map(item=>item.code)}]));
   $('apiQualityTotal').textContent=Number(payload.total||0).toLocaleString('tr-TR');
+  $('apiQualityPage').textContent='Sayfa '+(Math.floor(qualityPageOffset/qualityPageSize)+1)+' · '+qualityPageItems.length.toLocaleString('tr-TR')+' kayıt incelendi';
+  $('qualityPrevious').disabled=qualityPageOffset===0;
+  $('qualityNext').disabled=!qualityHasMore||qualityNextOffset===null;
   $('apiQualityComplete').textContent=Number(counts.complete||0).toLocaleString('tr-TR');
   $('apiQualityPartial').textContent=Number(counts.partial||0).toLocaleString('tr-TR');
   $('apiQualityInvalid').textContent=Number(counts.invalid||0).toLocaleString('tr-TR');
@@ -100,6 +107,8 @@ async function loadApiQuality(){
   }).join('');
   $('apiQualityFindings').innerHTML=summary+mapFilter+'<span class="quality-map-legend"><i class="complete"></i>Tam <i class="partial"></i>Kısmi <i class="invalid"></i>Geçersiz <i class="unassessed"></i>Değerlendirme dışı</span>'+(records?'<div class="quality-record-list"><b>Bulgu içeren kayıtlar · ilk 12</b>'+records+'</div>':'');
   const mapFilterSelect=$('qualityMapFilter');mapFilterSelect.value=qualityMapFilter;mapFilterSelect.addEventListener('change',()=>{qualityMapFilter=mapFilterSelect.value;renderMap(currentItems)});
+  $('qualityPrevious').onclick=()=>loadApiQuality(Math.max(0,qualityPageOffset-qualityPageSize));
+  $('qualityNext').onclick=()=>{if(qualityHasMore&&qualityNextOffset!==null)loadApiQuality(qualityNextOffset)};
   $('apiQualityFindings').querySelectorAll('[data-quality-record]').forEach(button=>button.addEventListener('click',()=>{
    const recordId=button.dataset.qualityRecord;
    const item=allItems.find(row=>String(row.source_record_id||'')===recordId);
@@ -108,9 +117,10 @@ async function loadApiQuality(){
    if(entity&&viewer)viewer.zoomTo(entity);
    if(!item&&!entity)$('apiQualityNotice').textContent='Kayıt kalite API yanıtında bulundu ancak mevcut harita katmanında yer almıyor; koordinat eksik olabilir.';
   }));
-  $('apiQualityNotice').textContent=(payload.notice||'')+' Kapsam: AFAD deprem kayıtları, en fazla 500 kayıt; dönem seçimi uygulanır.';
- }catch(error){console.warn('ANKA API quality assessment unavailable',error);qualityByRecordId=new Map();$('apiQualityTotal').textContent='—';$('apiQualityFindings').textContent='API kalite değerlendirmesi alınamadı.';$('apiQualityNotice').textContent='Kalite API uç noktasına erişilemedi. Yerel biçimsel kontroller ayrı olarak gösterilmeye devam eder.'}
- finally{if(button){button.disabled=false;button.textContent='↻ Yenile'}}
+  $('apiQualityNotice').textContent=(payload.notice||'')+' Toplam eşleşen kayıt: '+Number(payload.total||0).toLocaleString('tr-TR')+'. Bu sayfada '+qualityPageItems.length.toLocaleString('tr-TR')+' kayıt incelendi; kalite CSV yalnızca bu sayfayı dışa aktarır.';
+  renderMap(currentItems);
+ }catch(error){if(token!==qualityRequestToken)return;console.warn('ANKA API quality assessment unavailable',error);qualityByRecordId=new Map();qualityPageItems=[];qualityHasMore=false;qualityNextOffset=null;$('apiQualityTotal').textContent='—';$('apiQualityPage').textContent='Sayfalama bilgisi alınamadı';$('apiQualityFindings').textContent='API kalite değerlendirmesi alınamadı.';$('apiQualityNotice').textContent='Kalite API uç noktasına erişilemedi. Yerel biçimsel kontroller ayrı olarak gösterilmeye devam eder.'}
+ finally{if(token===qualityRequestToken&&button){button.disabled=false;button.textContent='↻ Yenile'}}
 }
 function renderQuality(items){
  const result=ANKA_CSV_EXPORT.assessRecords(items);
@@ -299,7 +309,7 @@ async function loadFusion(){
   console.warn('ANKA fusion layer unavailable',error);
  }
 }
-function renderMap(items){if(!viewer)return;const token=++mapRenderToken;const visible=items.filter(x=>{if(x.geometry?.type!=='Point'||!Array.isArray(x.geometry.coordinates))return false;const quality=qualityByRecordId.get(String(x.source_record_id||''));return qualityMapFilter==='all'||(qualityMapFilter==='unassessed'?!quality:quality?.assessment===qualityMapFilter)});const fc={type:'FeatureCollection',features:visible.map(x=>{const quality=qualityByRecordId.get(String(x.source_record_id||''));return {type:'Feature',geometry:x.geometry,properties:{magnitude:x.value.magnitude,recordId:x.source_record_id||'',observedAt:x.observed_at,location:x.value.location||x.value.province||'',depth:x.value.depth_km??'',qualityAssessment:quality?.assessment||'unassessed'}}})};$('mapCount').textContent=visible.length+' / '+items.length+' gözlem';if(layer){viewer.dataSources.remove(layer,true);layer=null}if(!fc.features.length){viewer.scene.requestRender();return}Cesium.GeoJsonDataSource.load(fc,{clampToGround:true}).then(ds=>{if(token!==mapRenderToken){return}ds.name='AFAD deprem gözlemleri · kalite durumu';layer=ds;viewer.dataSources.add(ds);ds.entities.values.forEach(e=>{const m=Number(e.properties.magnitude.getValue()),quality=e.properties.qualityAssessment.getValue();const palette={complete:'#159b78',partial:'#e2a13a',invalid:'#d94b57',unassessed:m>=5?'#ff5964':m>=4?'#ffb347':'#28c6d8'};const color=Cesium.Color.fromCssColorString(palette[quality]||palette.unassessed);e.point=new Cesium.PointGraphics({pixelSize:Math.max(7,Math.min(22,6+m*2)),color,outlineColor:Cesium.Color.WHITE,outlineWidth:1});});viewer.scene.requestRender()}).catch(e=>{if(token===mapRenderToken)console.error('Earth Watch map layer',e)})}
+function renderMap(items){if(!viewer)return;const token=++mapRenderToken;const qualityScope=qualityMapFilter==='all'?items:qualityPageItems;const visible=qualityScope.filter(x=>{if(x.geometry?.type!=='Point'||!Array.isArray(x.geometry.coordinates))return false;const quality=qualityByRecordId.get(String(x.source_record_id||''));return qualityMapFilter==='all'||(qualityMapFilter==='unassessed'?!quality:quality?.assessment===qualityMapFilter)});const fc={type:'FeatureCollection',features:visible.map(x=>{const quality=qualityByRecordId.get(String(x.source_record_id||''));return {type:'Feature',geometry:x.geometry,properties:{magnitude:x.value.magnitude,recordId:x.source_record_id||'',observedAt:x.observed_at,location:x.value.location||x.value.province||'',depth:x.value.depth_km??'',qualityAssessment:quality?.assessment||'unassessed'}}})};$('mapCount').textContent=qualityMapFilter==='all'?visible.length+' / '+items.length+' gözlem':visible.length+' / '+qualityScope.length+' kalite sayfası kaydı';if(layer){viewer.dataSources.remove(layer,true);layer=null}if(!fc.features.length){viewer.scene.requestRender();return}Cesium.GeoJsonDataSource.load(fc,{clampToGround:true}).then(ds=>{if(token!==mapRenderToken){return}ds.name='AFAD deprem gözlemleri · kalite durumu';layer=ds;viewer.dataSources.add(ds);ds.entities.values.forEach(e=>{const m=Number(e.properties.magnitude.getValue()),quality=e.properties.qualityAssessment.getValue();const palette={complete:'#159b78',partial:'#e2a13a',invalid:'#d94b57',unassessed:m>=5?'#ff5964':m>=4?'#ffb347':'#28c6d8'};const color=Cesium.Color.fromCssColorString(palette[quality]||palette.unassessed);e.point=new Cesium.PointGraphics({pixelSize:Math.max(7,Math.min(22,6+m*2)),color,outlineColor:Cesium.Color.WHITE,outlineWidth:1});});viewer.scene.requestRender()}).catch(e=>{if(token===mapRenderToken)console.error('Earth Watch map layer',e)})}
 async function load(){densityCacheKey=null;const button=$('refresh');button.disabled=true;button.textContent='Yükleniyor…';$('status').textContent='AFAD verisi alınıyor';try{const response=await fetch(API+'/sources/afad/earthquakes/sync?limit=1000&min_magnitude=0',{method:'POST',headers:{Accept:'application/json'}});if(!response.ok)throw Error('ANKA API HTTP '+response.status);const payload=await response.json();allItems=Array.isArray(payload.data)?payload.data:[];try{const period=$('period').value,params=new URLSearchParams({source_id:'afad-earthquake',measurement_type:'earthquake',limit:'500'});if(period!=='all')params.set('observed_from',new Date(Date.now()-Number(period)*3600000).toISOString());const province=$('province').value.trim();if(province)params.set('province',province);const minMag=$('minMag').value,maxMag=$('maxMag').value;if(minMag!=='')params.set('min_magnitude',minMag);if(maxMag!=='')params.set('max_magnitude',maxMag);const archive=await fetch(API+'/observations?'+params.toString(),{headers:{Accept:'application/json'}});if(archive.ok){const saved=await archive.json();if(Array.isArray(saved.data)&&saved.data.length){const merged=new Map();[...saved.data,...allItems].forEach(x=>merged.set(String(x.source_record_id||x.observation_id||JSON.stringify([x.observed_at,x.geometry])),x));allItems=[...merged.values()].sort((a,b)=>dateOf(b.observed_at)-dateOf(a.observed_at))}}else{console.warn('ANKA archive HTTP',archive.status)}}catch(archiveError){console.warn('ANKA archive unavailable; showing latest provider response',archiveError)}$('status').textContent='AFAD · '+new Date().toLocaleTimeString('tr-TR');render()}catch(e){console.error(e);$('status').textContent='API bağlantısı başarısız';$('events').innerHTML='<p class="muted">Veri alınamadı. ANKA API ve AFAD servis durumunu kontrol edin.</p>'}finally{button.disabled=false;button.textContent='↻ Veriyi yenile';await loadApiQuality()}}
 ['period','minMag','maxMag','minDepth','maxDepth','province'].forEach(id=>$(id).addEventListener('input',render));$('clear').addEventListener('click',()=>{$('period').value='168';$('minMag').value='0';$('maxMag').value='';$('minDepth').value='';$('maxDepth').value='';$('province').value='';render()});$('refresh').addEventListener('click',load);$('fusionToggle').addEventListener('click',()=>{fusionEnabled=!fusionEnabled;$('fusionToggle').setAttribute('aria-pressed',String(fusionEnabled));$('fusionToggle').textContent='Füzyon katmanı: '+(fusionEnabled?'Açık':'Kapalı');loadFusion()});$('exportCsv').addEventListener('click',exportFilteredCsv);$('exportQualityCsv').addEventListener('click',exportQualityCsv);$('provinceMapToggle').addEventListener('click',()=>{provinceChoroplethEnabled=!provinceChoroplethEnabled;renderProvinceChoropleth(currentItems)});$('densityToggle').addEventListener('click',()=>{densityEnabled=!densityEnabled;$('densityToggle').setAttribute('aria-pressed',String(densityEnabled));$('densityToggle').textContent='Yoğunluk: '+(densityEnabled?'Açık':'Kapalı');renderDensity()});
 async function loadModisGeoJsonFile(fileList){
@@ -417,6 +427,6 @@ $('resetModisFilters').addEventListener('click',()=>{
  ['modisMinLat','modisMaxLat','modisMinLon','modisMaxLon'].forEach(id=>$(id).value='');
  applyModisFilters();
 });
-$('refreshQuality').addEventListener('click',loadApiQuality);
-$('period').addEventListener('change',loadApiQuality);
+$('refreshQuality').addEventListener('click',()=>loadApiQuality(qualityPageOffset));
+$('period').addEventListener('change',()=>loadApiQuality(0));
 initMap();load();loadArchiveCoverage();
