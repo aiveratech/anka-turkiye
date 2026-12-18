@@ -382,7 +382,8 @@ test('Earth Watch exposes bounded aggregate MODIS pass comparison with caveat', 
  assert.match(js,/Açık oranı farkı/);assert.match(js,/minLatitude:\$\('modisMinLat'\)\.value/);
 });
 
-\ntest('Earth Watch exposes the stored cross-source fusion layer and explicit scope limits', () => {
+
+test('Earth Watch exposes the stored cross-source fusion layer and explicit scope limits', () => {
  const earthHtml=fs.readFileSync(path.join(__dirname,'..','earth-watch.html'),'utf8');
  const earthJs=fs.readFileSync(path.join(__dirname,'..','earth-watch.js'),'utf8');
  for(const id of ['fusionToggle','fusionStatus'])assert.match(earthHtml,new RegExp('id="'+id+'"'));
