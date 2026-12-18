@@ -325,3 +325,34 @@ test('Earth Watch supports bounded multi-granule upload and selection', () => {
  assert.match(js,/summarizeGranules/);
  assert.match(js,/granuleId:\$\('modisGranuleFilter'\)\.value/);
 });
+
+
+test('MODIS pass comparison reports aggregate clear and cloudy percentage-point changes', () => {
+ const filter=require('../modis-observation-filter.js'),modis=require('../modis-cloud-mask.js');
+ const clear=1|(3<<1)|(1<<3)|(1<<4)|(1<<6);
+ const cloudy=1|(0<<1)|(1<<3)|(1<<4)|(1<<6);
+ const features=[
+  {properties:{granule_id:'pass-a',cloud_mask_byte0:clear}},
+  {properties:{granule_id:'pass-a',cloud_mask_byte0:clear}},
+  {properties:{granule_id:'pass-a',cloud_mask_byte0:cloudy}},
+  {properties:{granule_id:'pass-b',cloud_mask_byte0:clear}},
+  {properties:{granule_id:'pass-b',cloud_mask_byte0:cloudy}}
+ ];
+ const result=filter.compareGranules(features,'pass-a','pass-b',modis.decodeCloudMaskByte0);
+ assert.equal(result.valid,true);
+ assert.equal(result.first.clear_percent,200/3);
+ assert.equal(result.second.clear_percent,50);
+ assert.equal(result.delta.clear_percent,50-200/3);
+ assert.equal(result.method,'per-granule aggregate; not pixel-aligned change detection');
+ assert.equal(filter.compareGranules(features,'pass-a','pass-a',modis.decodeCloudMaskByte0).reason,'invalid-comparison');
+ assert.equal(filter.compareGranules(features,'pass-a','missing',modis.decodeCloudMaskByte0).reason,'granule-not-found');
+});
+
+test('Earth Watch exposes bounded aggregate MODIS pass comparison with caveat', () => {
+ const html=fs.readFileSync(path.join(__dirname,'..','earth-watch.html'),'utf8');
+ const js=fs.readFileSync(path.join(__dirname,'..','earth-watch.js'),'utf8');
+ for(const id of ['modisCompareFirst','modisCompareSecond','compareModisGranules','modisCompareResult'])assert.match(html,new RegExp('id="'+id+'"'));
+ assert.match(html,/piksel hizalı değişim/);
+ assert.match(js,/compareGranules/);
+ assert.match(js,/Açık oranı farkı/);
+});
