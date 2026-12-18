@@ -76,6 +76,7 @@ class ApiApplicationTests(unittest.TestCase):
                 return False
         pool = MagicMock()
         pool.acquire.return_value = AcquireContext()
+        pool.close = AsyncMock()
         create_pool.return_value = pool
         with patch.dict("os.environ", {"DATABASE_URL": "postgresql://test"}):
             with TestClient(app) as client:
