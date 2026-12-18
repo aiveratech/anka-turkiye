@@ -919,6 +919,7 @@ async def sync_afad_earthquakes(
     }
     repository = getattr(request.app.state, "repository", None)
     if repository is not None:
+        await repository.register_source(AFAD_SOURCE)
         await repository.create_ingestion_run(run)
     else:
         with _lock:
