@@ -441,15 +441,15 @@ class ApiApplicationTests(unittest.TestCase):
         self.assertIn("nedensellik", body["notice"])
 
     def test_fusion_endpoint_respects_time_and_distance_thresholds(self):
-        for source_id, record_id, longitude in (
-            ("afad-earthquake", "fusion-a", 37.0),
-            ("nasa-modis-mod35-l2", "fusion-b", 37.01),
+        for source_id, record_id, longitude, observed_at in (
+            ("afad-earthquake", "fusion-a", 37.0, "2026-12-18T09:50:00Z"),
+            ("nasa-modis-mod35-l2", "fusion-b", 37.01, "2026-12-18T09:51:00Z"),
         ):
             source = self.source()
             source["source_id"] = source_id
             response = self.client.post("/observations", json={
                 "source": source, "record_id": record_id,
-                "observed_at": "2026-12-18T09:50:00Z",
+                "observed_at": observed_at,
                 "measurement_type": "test.measurement",
                 "value": {"raw": record_id},
                 "longitude": longitude, "latitude": 39.0,
