@@ -199,50 +199,78 @@ async function renderDensity(){
 function renderMap(items){if(!viewer)return;const token=++mapRenderToken;const fc={type:'FeatureCollection',features:items.filter(x=>x.geometry?.type==='Point'&&Array.isArray(x.geometry.coordinates)).map(x=>({type:'Feature',geometry:x.geometry,properties:{magnitude:x.value.magnitude,recordId:x.source_record_id||'',observedAt:x.observed_at,location:x.value.location||x.value.province||'',depth:x.value.depth_km??''}}))};if(layer){viewer.dataSources.remove(layer,true);layer=null}if(!fc.features.length){viewer.scene.requestRender();return}Cesium.GeoJsonDataSource.load(fc,{clampToGround:true}).then(ds=>{if(token!==mapRenderToken){return}ds.name='AFAD deprem gözlemleri';layer=ds;viewer.dataSources.add(ds);ds.entities.values.forEach(e=>{const m=Number(e.properties.magnitude.getValue());const color=m>=5?Cesium.Color.fromCssColorString('#ff5964'):m>=4?Cesium.Color.fromCssColorString('#ffb347'):Cesium.Color.fromCssColorString('#28c6d8');e.point=new Cesium.PointGraphics({pixelSize:Math.max(7,Math.min(22,6+m*2)),color,outlineColor:Cesium.Color.WHITE,outlineWidth:1});});viewer.scene.requestRender()}).catch(e=>{if(token===mapRenderToken)console.error('Earth Watch map layer',e)})}
 async function load(){densityCacheKey=null;const button=$('refresh');button.disabled=true;button.textContent='Yükleniyor…';$('status').textContent='AFAD verisi alınıyor';try{const response=await fetch(API+'/sources/afad/earthquakes/sync?limit=1000&min_magnitude=0',{method:'POST',headers:{Accept:'application/json'}});if(!response.ok)throw Error('ANKA API HTTP '+response.status);const payload=await response.json();allItems=Array.isArray(payload.data)?payload.data:[];try{const period=$('period').value,params=new URLSearchParams({source_id:'afad-earthquake',measurement_type:'earthquake',limit:'500'});if(period!=='all')params.set('observed_from',new Date(Date.now()-Number(period)*3600000).toISOString());const province=$('province').value.trim();if(province)params.set('province',province);const minMag=$('minMag').value,maxMag=$('maxMag').value;if(minMag!=='')params.set('min_magnitude',minMag);if(maxMag!=='')params.set('max_magnitude',maxMag);const archive=await fetch(API+'/observations?'+params.toString(),{headers:{Accept:'application/json'}});if(archive.ok){const saved=await archive.json();if(Array.isArray(saved.data)&&saved.data.length){const merged=new Map();[...saved.data,...allItems].forEach(x=>merged.set(String(x.source_record_id||x.observation_id||JSON.stringify([x.observed_at,x.geometry])),x));allItems=[...merged.values()].sort((a,b)=>dateOf(b.observed_at)-dateOf(a.observed_at))}}else{console.warn('ANKA archive HTTP',archive.status)}}catch(archiveError){console.warn('ANKA archive unavailable; showing latest provider response',archiveError)}$('status').textContent='AFAD · '+new Date().toLocaleTimeString('tr-TR');render()}catch(e){console.error(e);$('status').textContent='API bağlantısı başarısız';$('events').innerHTML='<p class="muted">Veri alınamadı. ANKA API ve AFAD servis durumunu kontrol edin.</p>'}finally{button.disabled=false;button.textContent='↻ Veriyi yenile'}}
 ['period','minMag','maxMag','minDepth','maxDepth','province'].forEach(id=>$(id).addEventListener('input',render));$('clear').addEventListener('click',()=>{$('period').value='168';$('minMag').value='0';$('maxMag').value='';$('minDepth').value='';$('maxDepth').value='';$('province').value='';render()});$('refresh').addEventListener('click',load);$('exportCsv').addEventListener('click',exportFilteredCsv);$('provinceMapToggle').addEventListener('click',()=>{provinceChoroplethEnabled=!provinceChoroplethEnabled;renderProvinceChoropleth(currentItems)});$('densityToggle').addEventListener('click',()=>{densityEnabled=!densityEnabled;$('densityToggle').setAttribute('aria-pressed',String(densityEnabled));$('densityToggle').textContent='Yoğunluk: '+(densityEnabled?'Açık':'Kapalı');renderDensity()});
-async function loadModisGeoJsonFile(file){
+async function loadModisGeoJsonFile(fileList){
  const status=$('modisGeoJsonStatus'),clear=$('clearModisGeoJson');
- if(!file){status.textContent='Dosya seçilmedi';return}
- if(file.size>25*1024*1024){status.textContent='Dosya 25 MB sınırını aşıyor';return}
+ const files=Array.from(fileList||[]);
+ if(!files.length){status.textContent='Dosya seçilmedi';return}
+ if(files.length>10){status.textContent='En fazla 10 granül aynı anda yüklenebilir';return}
  try{
-  const parsed=JSON.parse(await file.text());
-  if(parsed?.type!=='FeatureCollection'||!Array.isArray(parsed.features)||!parsed.features.length)throw Error('GeoJSON FeatureCollection ve en az bir nokta içermeli');
-  if(parsed.features.length>100000)throw Error('En fazla 100.000 gözlem noktası yüklenebilir');
-  for(const feature of parsed.features){
-   const coords=feature?.geometry?.coordinates;
-   if(feature?.geometry?.type!=='Point'||!Array.isArray(coords)||coords.length<2||!Number.isFinite(Number(coords[0]))||!Number.isFinite(Number(coords[1]))||Math.abs(Number(coords[0]))>180||Math.abs(Number(coords[1]))>90)throw Error('Dosyada geçersiz nokta geometrisi veya koordinat var');
+  const combined=[],granuleFiles=[];
+  for(const file of files){
+   if(file.size>25*1024*1024)throw Error(file.name+': Dosya 25 MB sınırını aşıyor');
+   const parsed=JSON.parse(await file.text());
+   if(parsed?.type!=='FeatureCollection'||!Array.isArray(parsed.features)||!parsed.features.length)throw Error(file.name+': GeoJSON FeatureCollection ve en az bir nokta içermeli');
+   if(parsed.metadata?.gibs_aligned===true)throw Error(file.name+': MODIS swath örnekleri GIBS hizalı veri olarak kabul edilmez');
+   const metadata=parsed.metadata||{};
+   const granuleId=String(metadata.granule_id||file.name);
+   granuleFiles.push({granule_id:granuleId,acquisition_date:metadata.acquisition_date||null,acquisition_time_utc:metadata.acquisition_time_utc||null,source_file:file.name});
+   for(let index=0;index<parsed.features.length;index++){
+    const feature=parsed.features[index],coords=feature?.geometry?.coordinates;
+    if(feature?.geometry?.type!=='Point'||!Array.isArray(coords)||coords.length<2||!Number.isFinite(Number(coords[0]))||!Number.isFinite(Number(coords[1]))||Math.abs(Number(coords[0]))>180||Math.abs(Number(coords[1]))>90)throw Error(file.name+': Geçersiz nokta geometrisi veya koordinat');
+    const properties={...(feature.properties||{})};
+    properties.granule_id=String(properties.granule_id||granuleId);
+    properties.acquisition_date=properties.acquisition_date||metadata.acquisition_date||null;
+    properties.acquisition_time_utc=properties.acquisition_time_utc||metadata.acquisition_time_utc||null;
+    properties.source_file=properties.source_file||file.name;
+    properties._anka_feature_key=properties.granule_id+'|'+String(properties.swath_row??'r'+index)+'|'+String(properties.swath_column??'c'+index);
+    combined.push({...feature,properties});
+    if(combined.length>100000)throw Error('Toplam yükleme 100.000 gözlem noktası sınırını aşıyor');
+   }
   }
-  if(parsed.metadata?.gibs_aligned===true)throw Error('Bu yükleyici MODIS swath örneklerini GIBS ile hizalanmış veri olarak kabul etmez');
-  const dataSource=await Cesium.GeoJsonDataSource.load(parsed,{clampToGround:true});
-  dataSource.name='MODIS Terra MOD35_L2 · '+file.name;
+  const collection={type:'FeatureCollection',name:'ANKA_MODIS_multi_granule',metadata:{source_files:files.map(file=>file.name),granule_count:files.length,gibs_aligned:false},features:combined};
+  const dataSource=await Cesium.GeoJsonDataSource.load(collection,{clampToGround:true});
+  dataSource.name='MODIS Terra MOD35_L2 · '+files.length+' granül';
   dataSource.entities.values.forEach(entity=>{
    entity.point=new Cesium.PointGraphics({pixelSize:7,color:Cesium.Color.fromCssColorString('#17c9df').withAlpha(.9),outlineColor:Cesium.Color.WHITE,outlineWidth:1});
   });
   if(modisGeoJsonLayer)viewer.dataSources.remove(modisGeoJsonLayer,true);
-  modisGeoJsonLayer=dataSource;modisGeoJsonFeatures=parsed.features.slice();viewer.dataSources.add(dataSource);
+  modisGeoJsonLayer=dataSource;modisGeoJsonFeatures=combined;viewer.dataSources.add(dataSource);
+  const inventory=ANKA_MODIS_FILTER.summarizeGranules(combined);
+  const selector=$('modisGranuleFilter');
+  selector.innerHTML='<option value="all">Tüm granüller ('+inventory.granules.length+')</option>';
+  inventory.granules.forEach(granule=>{
+   const option=document.createElement('option');option.value=granule.granule_id;
+   const when=granule.acquisition_date?(granule.acquisition_date+' '+(granule.acquisition_time_utc||'')+' UTC'):'Tarih bilgisi yok';
+   option.textContent=when+' · '+granule.granule_id+' · '+granule.feature_count.toLocaleString('tr-TR')+' nokta';
+   selector.appendChild(option);
+  });
+  $('modisGranuleCount').textContent=inventory.granules.length+' granül · '+combined.length.toLocaleString('tr-TR')+' nokta';
+  selector.value='all';
   await viewer.flyTo(dataSource,{duration:1.1});
-  const acquisition=parsed.metadata?.acquisition_date?(parsed.metadata.acquisition_date+' '+(parsed.metadata.acquisition_time_utc||'')+' UTC'):'Tarih bilgisi yok';\n  const granule=parsed.metadata?.granule_id||file.name;\n  status.textContent=parsed.features.length.toLocaleString('tr-TR')+' MODIS noktası · '+acquisition+' · '+granule;
+  status.textContent=combined.length.toLocaleString('tr-TR')+' MODIS noktası · '+inventory.granules.length+' granül yüklendi';
   clear.disabled=false;applyModisFilters();viewer.scene.requestRender();
  }catch(error){console.error('MODIS GeoJSON load failed',error);status.textContent='Yüklenemedi: '+error.message}
 }
-$('modisGeoJsonFile').addEventListener('change',event=>loadModisGeoJsonFile(event.target.files?.[0]));
+$('modisGeoJsonFile').addEventListener('change',event=>loadModisGeoJsonFile(event.target.files));
+$('modisGranuleFilter').addEventListener('change',applyModisFilters);
 $('clearModisGeoJson').addEventListener('click',()=>{
  if(modisGeoJsonLayer&&viewer)viewer.dataSources.remove(modisGeoJsonLayer,true);
- modisGeoJsonLayer=null;modisGeoJsonFeatures=[];modisFilteredFeatures=[];['modisSummaryTotal','modisSummaryDetermined','modisSummaryClear','modisSummaryCloudy'].forEach(id=>$(id).textContent='—');$('exportModisCsv').disabled=true;$('exportModisGeoJson').disabled=true;$('modisFilterCount').textContent='MODIS katmanı kaldırıldı';$('modisGeoJsonFile').value='';$('modisGeoJsonStatus').textContent='MODIS katmanı kaldırıldı';$('clearModisGeoJson').disabled=true;
+ modisGeoJsonLayer=null;modisGeoJsonFeatures=[];modisFilteredFeatures=[];['modisSummaryTotal','modisSummaryDetermined','modisSummaryClear','modisSummaryCloudy'].forEach(id=>$(id).textContent='—');$('exportModisCsv').disabled=true;$('exportModisGeoJson').disabled=true;$('modisFilterCount').textContent='MODIS katmanı kaldırıldı';$('modisGeoJsonFile').value='';$('modisGeoJsonStatus').textContent='MODIS katmanı kaldırıldı';$('clearModisGeoJson').disabled=true;$('modisGranuleFilter').innerHTML='<option value="all">Tüm granüller</option>';$('modisGranuleCount').textContent='Henüz granül yok';
 });
 
 function applyModisFilters(){
  if(!modisGeoJsonLayer)return;
  const options={
-  confidence:$('modisConfidence').value,determinedOnly:$('modisDeterminedOnly').checked,dayNight:$('modisDayNight').value,surface:$('modisSurface').value,
+  confidence:$('modisConfidence').value,determinedOnly:$('modisDeterminedOnly').checked,dayNight:$('modisDayNight').value,surface:$('modisSurface').value,granuleId:$('modisGranuleFilter').value,
   minLatitude:$('modisMinLat').value,maxLatitude:$('modisMaxLat').value,
   minLongitude:$('modisMinLon').value,maxLongitude:$('modisMaxLon').value
  };
  const result=ANKA_MODIS_FILTER.filterFeatures(modisGeoJsonFeatures,options,ANKA_MODIS_CLOUD_MASK.decodeCloudMaskByte0);
  if(!result.valid){$('modisFilterCount').textContent='Filtre sınırlarını kontrol edin';return}
- const keep=new Set(result.features.map(feature=>feature.properties?.swath_row+':'+feature.properties?.swath_column));
+ const keep=new Set(result.features.map(feature=>feature.properties?._anka_feature_key));
  modisGeoJsonLayer.entities.values.forEach(entity=>{
-  const row=entity.properties?.swath_row?.getValue(),column=entity.properties?.swath_column?.getValue();
-  entity.show=keep.has(row+':'+column);
+  const key=entity.properties?._anka_feature_key?.getValue();
+  entity.show=keep.has(key);
  });
  $('modisFilterCount').textContent=result.matched.toLocaleString('tr-TR')+' / '+result.total.toLocaleString('tr-TR')+' nokta gösteriliyor';
  modisFilteredFeatures=result.features;
