@@ -64,3 +64,8 @@ Ayrıntı: [Teknik Mimari](docs/ARCHITECTURE.md).
 7. Otomatik testler, dağıtım ve operasyon izleme.
 
 Her aşama testleri ve kaynak belgeleriyle doğrulanmadan tamamlanmış sayılmaz.
+
+
+### Uydu görüntüsü zaman seçimi
+
+Ana haritadaki NASA GIBS MODIS Terra True Color katmanında tarih seçilebilir. Tarih aralığı 24 Şubat 2000'den varsayılan son tarihe (UTC bugün - 2 gün) kadardır. Her gün için görüntü bulunması garanti edilmez; veri kapsamı ve gecikme NASA GIBS ürününe bağlıdır. Ayrıntılar: [NASA GIBS veri kaynağı notları](data-sources/README.md).
