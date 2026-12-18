@@ -1035,8 +1035,9 @@ async def observation_quality(
     max_age_seconds: float = Query(default=86400.0, ge=0, le=31536000),
     future_tolerance_seconds: float = Query(default=300.0, ge=0, le=86400),
     limit: int = Query(default=500, ge=1, le=500),
+    offset: int = Query(default=0, ge=0, le=1000000),
 ):
-    """Assess completeness and freshness of stored observations; not scientific validation."""
+    """Assess one page of stored observations; not scientific validation."""
     _validate_date_range(observed_from, observed_to)
     repository = getattr(request.app.state, "repository", None)
     if repository is not None:
@@ -1045,7 +1046,8 @@ async def observation_quality(
             measurement_type=measurement_type,
             observed_from=observed_from,
             observed_to=observed_to,
-            limit=limit,
+            limit=limit + 1,
+            offset=offset,
         )
     else:
         with _lock:
@@ -1058,7 +1060,10 @@ async def observation_quality(
             and (observed_to is None or _parse_observed_at(item["observed_at"]) <= observed_to)
         ]
         rows.sort(key=lambda item: _parse_observed_at(item["observed_at"]), reverse=True)
-        rows = rows[:limit]
+        rows = rows[offset:offset + limit + 1]
+
+    has_more = len(rows) > limit
+    rows = rows[:limit]
 
     try:
         canonical = [_stored_observation_to_canonical(item) for item in rows]
@@ -1089,12 +1094,20 @@ async def observation_quality(
         "max_age_seconds": max_age_seconds,
         "future_tolerance_seconds": future_tolerance_seconds,
         "limit": limit,
+        "offset": offset,
+    }
+    result["pagination"] = {
+        "offset": offset,
+        "limit": limit,
+        "returned": len(rows),
+        "has_more": has_more,
+        "next_offset": offset + len(rows) if has_more else None,
     }
     result["request_id"] = request.state.request_id
     result["notice"] = (
         "Bu değerlendirme kayıt bütünlüğü, koordinat ve zaman tutarlılığı kontrolleridir; "
         "bağımsız bilimsel doğrulama, olay etkisi veya risk tahmini değildir. "
-        "Yalnızca ANKA'da saklanan ve sorgu limitine giren kayıtları kapsar."
+        "Yalnızca ANKA'da saklanan ve bu sayfada döndürülen kayıtları kapsar."
     )
     return result
 
