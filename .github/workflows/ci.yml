@@ -24,6 +24,10 @@ jobs:
           python -m pip install -e engines/data-engine
           python -m pip install -e data-sources/afad
           python -m pip install -e "backend/api[test]"
+      - name: Check dashboard JavaScript syntax
+        run: node --check app.js
+      - name: Test dashboard UI wiring
+        run: node --test tests/dashboard-ui.test.cjs
       - name: Test Earth Watch CSV export
         run: node --test tests/earth-watch-export.test.cjs
       - name: Test data engine
