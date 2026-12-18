@@ -105,3 +105,20 @@
 .modis-comparison button:disabled{opacity:.45;cursor:not-allowed}
 .modis-comparison p,.modis-comparison small{width:100%;margin:0;font-size:9px;line-height:1.5;color:#526b80}
 .modis-comparison small{color:#8092a4}
+
+/* Server-side observation quality assessment */
+.quality-api{padding:15px 17px;margin:0 0 13px;border-top:2px solid #159db8}
+.quality-api-head{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.quality-api-head small{font-size:8px;font-weight:800;letter-spacing:1px;color:#159db8}
+.quality-api-head h2{font-size:15px;margin:5px 0 0;color:#18334d}
+.quality-api-head button{border:1px solid #b9e5eb;border-radius:7px;background:#eaf8fa;color:#087f98;padding:7px 10px;font:700 9px Inter;cursor:pointer}
+.quality-api-head button:disabled{opacity:.5;cursor:wait}
+.quality-api-stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin:13px 0}
+.quality-api-stats strong{display:block;font-size:20px;color:#18334d;font-variant-numeric:tabular-nums}
+.quality-api-stats span{font-size:9px;color:#8092a4}
+.quality-findings{display:flex;flex-wrap:wrap;gap:7px 14px;align-items:center;padding:10px 0;border-top:1px solid #e5edf2;border-bottom:1px solid #e5edf2;font-size:9px;color:#526b80}
+.quality-findings>b{width:100%;color:#18334d}
+.quality-findings>span{display:flex;gap:6px;align-items:center}
+.quality-findings strong{color:#087f98;font-variant-numeric:tabular-nums}
+.quality-api>p{font-size:8px;line-height:1.55;color:#788da1;margin:10px 0 0}
+@media(max-width:560px){.quality-api-stats{grid-template-columns:repeat(2,minmax(0,1fr))}}
