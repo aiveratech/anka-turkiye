@@ -37,7 +37,7 @@ class SourceAdapterFusionTests(unittest.TestCase):
                 "acquisition_time_utc": "09:50",
                 "sampling": "center-1km-pixel-3x3-per-5km-cell",
                 "source_file": "MOD35_L2.A2026352.0950.hdf",
-                "source_sha256": "a".repeat(64),
+                "source_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
             },
             "features": [{
                 "type": "Feature",
