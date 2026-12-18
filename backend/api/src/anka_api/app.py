@@ -127,10 +127,16 @@ def _validate_date_range(observed_from: datetime | None, observed_to: datetime |
 async def lifespan(application: FastAPI):
     database_url = os.getenv("DATABASE_URL")
     application.state.repository = None
+    application.state.database_status = "not_configured"
     if database_url:
-        pool = await asyncpg.create_pool(database_url, min_size=1, max_size=10)
-        application.state.pool = pool
-        application.state.repository = ObservationRepository(pool)
+        try:
+            pool = await asyncpg.create_pool(database_url, min_size=1, max_size=10)
+            application.state.pool = pool
+            application.state.repository = ObservationRepository(pool)
+            application.state.database_status = "connected"
+        except Exception:
+            # Keep the API process available, but do not report it as fully healthy.
+            application.state.database_status = "unavailable"
     try:
         yield
     finally:
@@ -192,8 +198,10 @@ async def http_error_handler(request: Request, exc: HTTPException):
 
 @app.get("/health")
 async def health(request: Request):
+    """Liveness endpoint: reports process health separately from database readiness."""
     repository = getattr(request.app.state, "repository", None)
-    database_status = "not_configured"
+    configured_status = getattr(request.app.state, "database_status", "not_configured")
+    database_status = configured_status
     if repository is not None:
         try:
             async with request.app.state.pool.acquire() as connection:
@@ -201,497 +209,46 @@ async def health(request: Request):
             database_status = "connected"
         except Exception:
             database_status = "unavailable"
-    status = "healthy" if database_status in {"connected", "not_configured"} else "degraded"
     return {
-        "status": status,
+        "status": "healthy" if database_status == "connected" else "degraded",
         "service": "anka-backend-api",
         "version": app.version,
         "database": database_status,
+        "database_configured": database_status != "not_configured",
         "timestamp": datetime.now(timezone.utc).isoformat().replace("+00:00", "Z"),
     }
 
 
-@app.post("/observations", status_code=201)
-async def create_observation(payload: ObservationInput, request: Request):
-    source = SourceMetadata(**payload.source.model_dump())
-    normalized_payload = payload.model_dump(exclude={"source"})
+@app.get("/ready")
+async def readiness(request: Request):
+    """Readiness endpoint: returns 503 unless the configured PostGIS database is reachable."""
+    repository = getattr(request.app.state, "repository", None)
+    if repository is None:
+        return JSONResponse(
+            status_code=503,
+            content={
+                "status": "not_ready",
+                "service": "anka-backend-api",
+                "database": getattr(request.app.state, "database_status", "not_configured"),
+                "request_id": request.state.request_id,
+            },
+        )
     try:
-        observation = normalize_observation(
-            normalized_payload, source, ingested_at=datetime.now(timezone.utc)
+        async with request.app.state.pool.acquire() as connection:
+            await connection.fetchval("SELECT 1")
+    except Exception:
+        return JSONResponse(
+            status_code=503,
+            content={
+                "status": "not_ready",
+                "service": "anka-backend-api",
+                "database": "unavailable",
+                "request_id": request.state.request_id,
+            },
         )
-    except (DataValidationError, ValueError) as error:
-        raise HTTPException(status_code=422, detail=str(error)) from error
-
-    result = observation.to_dict()
-    repository = getattr(request.app.state, "repository", None)
-    if repository is not None:
-        await repository.register_source(payload.source.model_dump())
-        result = await repository.insert_observation(result)
-    else:
-        _store_memory_observation(result)
-    return {"data": _serialize_observation(result), "request_id": request.state.request_id}
-
-
-@app.get("/observations")
-async def list_observations(
-    request: Request,
-    source_id: str | None = None,
-    measurement_type: str | None = None,
-    observed_from: datetime | None = Query(default=None, description="Inclusive ISO-8601 timestamp with timezone"),
-    observed_to: datetime | None = Query(default=None, description="Inclusive ISO-8601 timestamp with timezone"),
-    province: str | None = Query(default=None, min_length=1, max_length=100),
-    min_magnitude: float | None = Query(default=None, ge=0, le=10),
-    max_magnitude: float | None = Query(default=None, ge=0, le=10),
-    limit: int = Query(default=100, ge=1, le=500),
-):
-    _validate_date_range(observed_from, observed_to)
-    if min_magnitude is not None and max_magnitude is not None and min_magnitude > max_magnitude:
-        raise HTTPException(status_code=422, detail="min_magnitude must be <= max_magnitude")
-    repository = getattr(request.app.state, "repository", None)
-    if repository is not None:
-        items = await repository.list_observations(
-            source_id=source_id, measurement_type=measurement_type,
-            observed_from=observed_from, observed_to=observed_to, province=province,
-            min_magnitude=min_magnitude, max_magnitude=max_magnitude, limit=limit,
-        )
-    else:
-        with _lock:
-            items = [dict(item) for item in _observations]
-        filtered = []
-        for item in items:
-            if source_id and item.get("source_id") != source_id:
-                continue
-            if measurement_type and item.get("measurement_type") != measurement_type:
-                continue
-            observed = _parse_observed_at(item["observed_at"])
-            if observed_from and observed < observed_from:
-                continue
-            if observed_to and observed > observed_to:
-                continue
-            is_earthquake = item.get("measurement_type") == "earthquake"
-            value = item.get("value") if isinstance(item.get("value"), dict) else {}
-            if province and (
-                not is_earthquake
-                or str(value.get("province", "")).casefold() != province.casefold()
-            ):
-                continue
-            if min_magnitude is not None or max_magnitude is not None:
-                if not is_earthquake:
-                    continue
-                try:
-                    magnitude = float(value["magnitude"])
-                except (KeyError, TypeError, ValueError):
-                    continue
-                if min_magnitude is not None and magnitude < min_magnitude:
-                    continue
-                if max_magnitude is not None and magnitude > max_magnitude:
-                    continue
-            filtered.append(item)
-        items = sorted(
-            filtered,
-            key=lambda item: _parse_observed_at(item["observed_at"]),
-            reverse=True,
-        )[:limit]
-    serialized = [_serialize_observation(item) for item in items]
-    return {"data": serialized, "count": len(serialized), "request_id": request.state.request_id}
-
-
-@app.get("/analytics/earthquakes/by-province")
-async def earthquake_province_analytics(
-    request: Request,
-    observed_from: datetime | None = Query(default=None, description="Inclusive ISO-8601 timestamp with timezone"),
-    observed_to: datetime | None = Query(default=None, description="Inclusive ISO-8601 timestamp with timezone"),
-):
-    _validate_date_range(observed_from, observed_to)
-    repository = getattr(request.app.state, "repository", None)
-    if repository is not None:
-        rows = await repository.earthquake_province_summary(
-            observed_from=observed_from, observed_to=observed_to
-        )
-    else:
-        grouped: dict[str, list[dict]] = {}
-        for item in _memory_earthquake_rows(observed_from=observed_from, observed_to=observed_to):
-            value = item.get("value") if isinstance(item.get("value"), dict) else {}
-            province = str(value.get("province", "")).strip()
-            if province:
-                grouped.setdefault(province, []).append(item)
-        rows = []
-        for province, events in grouped.items():
-            magnitudes, depths = [], []
-            for event in events:
-                value = event.get("value") or {}
-                try:
-                    magnitudes.append(float(value["magnitude"]))
-                except (KeyError, TypeError, ValueError):
-                    pass
-                try:
-                    depths.append(float(value["depth_km"]))
-                except (KeyError, TypeError, ValueError):
-                    pass
-            rows.append({
-                "province": province,
-                "event_count": len(events),
-                "max_magnitude": max(magnitudes) if magnitudes else None,
-                "avg_depth_km": sum(depths) / len(depths) if depths else None,
-                "latest_observed_at": max(_parse_observed_at(e["observed_at"]) for e in events),
-            })
-        rows.sort(key=lambda row: (-row["event_count"], row["province"]))
     return {
-        "data": [_serialize_observation(row) for row in rows],
-        "count": len(rows),
+        "status": "ready",
+        "service": "anka-backend-api",
+        "database": "connected",
         "request_id": request.state.request_id,
-        "notice": "Analytics cover only observations currently stored in ANKA; completeness depends on source coverage and archive ingestion.",
-    }
-
-
-
-@app.get("/analytics/earthquakes/province-comparison/timeline")
-async def earthquake_province_comparison_timeline(
-    request: Request,
-    provinces: str = Query(..., min_length=1, max_length=500, description="Comma-separated list of up to five province names"),
-    observed_from: datetime | None = Query(default=None, description="Inclusive ISO-8601 timestamp with timezone"),
-    observed_to: datetime | None = Query(default=None, description="Inclusive ISO-8601 timestamp with timezone"),
-    min_magnitude: float | None = Query(default=None, ge=0, le=10),
-    max_magnitude: float | None = Query(default=None, ge=0, le=10),
-    min_depth_km: float | None = Query(default=None, ge=0, le=1000),
-    max_depth_km: float | None = Query(default=None, ge=0, le=1000),
-    location_query: str | None = Query(default=None, min_length=1, max_length=120),
-):
-    _validate_date_range(observed_from, observed_to)
-    if min_magnitude is not None and max_magnitude is not None and min_magnitude > max_magnitude:
-        raise HTTPException(status_code=422, detail="min_magnitude must be <= max_magnitude")
-    if min_depth_km is not None and max_depth_km is not None and min_depth_km > max_depth_km:
-        raise HTTPException(status_code=422, detail="min_depth_km must be <= max_depth_km")
-    province_names = list(dict.fromkeys(name.strip() for name in provinces.split(",") if name.strip()))
-    if not province_names or len(province_names) > 5 or any(len(name) > 100 for name in province_names):
-        raise HTTPException(status_code=422, detail="provinces must contain 1 to 5 valid province names")
-    repository = getattr(request.app.state, "repository", None)
-    if repository is not None:
-        rows = await repository.earthquake_province_daily_comparison(
-            province_names, observed_from=observed_from, observed_to=observed_to,
-            min_magnitude=min_magnitude, max_magnitude=max_magnitude,
-            min_depth_km=min_depth_km, max_depth_km=max_depth_km,
-            location_query=location_query,
-        )
-    else:
-        selected = {name.casefold() for name in province_names}
-        grouped: dict[tuple[str, str], int] = {}
-        for item in _memory_earthquake_rows(
-            observed_from=observed_from, observed_to=observed_to,
-            min_magnitude=min_magnitude, max_magnitude=max_magnitude,
-            min_depth_km=min_depth_km, max_depth_km=max_depth_km,
-            location_query=location_query,
-        ):
-            value = item.get("value") if isinstance(item.get("value"), dict) else {}
-            province = str(value.get("province", "")).strip()
-            if province.casefold() not in selected:
-                continue
-            try:
-                magnitude = float(value["magnitude"])
-            except (KeyError, TypeError, ValueError):
-                continue
-            if not math.isfinite(magnitude):
-                continue
-            day = _parse_observed_at(item["observed_at"]).date().isoformat()
-            key = (province, day)
-            grouped[key] = grouped.get(key, 0) + 1
-        rows = [
-            {"province": province, "date": day, "event_count": count}
-            for (province, day), count in sorted(grouped.items(), key=lambda pair: (pair[0][1], pair[0][0]))
-        ]
-    return {
-        "data": [dict(row) for row in rows],
-        "count": len(rows),
-        "request_id": request.state.request_id,
-        "notice": "Günlük il karşılaştırması yalnızca ANKA'da saklanan deprem kayıtlarını kapsar; eksiksiz tarihsel arşiv veya risk tahmini değildir.",
-    }
-
-
-@app.get("/analytics/earthquakes/province/{province}")
-async def earthquake_province_detail(
-    province: str,
-    request: Request,
-    observed_from: datetime | None = Query(default=None, description="Inclusive ISO-8601 timestamp with timezone"),
-    observed_to: datetime | None = Query(default=None, description="Inclusive ISO-8601 timestamp with timezone"),
-):
-    province = province.strip()
-    if not province or len(province) > 100:
-        raise HTTPException(status_code=422, detail="province must contain 1 to 100 characters")
-    _validate_date_range(observed_from, observed_to)
-    repository = getattr(request.app.state, "repository", None)
-    if repository is not None:
-        result = await repository.earthquake_province_detail(
-            province, observed_from=observed_from, observed_to=observed_to
-        )
-        summary = result["summary"]
-        timeline = result["timeline"]
-        magnitude_distribution = result.get("magnitude_distribution", [])
-    else:
-        events = _memory_earthquake_rows(
-            observed_from=observed_from, observed_to=observed_to, province=province
-        )
-        magnitudes, depths = [], []
-        bands = {"<2": 0, "2–2.9": 0, "3–3.9": 0, "4–4.9": 0, "5–5.9": 0, "6+": 0}
-        grouped: dict[str, list[dict]] = {}
-        for event in events:
-            value = event.get("value") if isinstance(event.get("value"), dict) else {}
-            try:
-                magnitude = float(value["magnitude"])
-                magnitudes.append(magnitude)
-                band = "<2" if magnitude < 2 else "2–2.9" if magnitude < 3 else "3–3.9" if magnitude < 4 else "4–4.9" if magnitude < 5 else "5–5.9" if magnitude < 6 else "6+"
-                bands[band] += 1
-            except (KeyError, TypeError, ValueError):
-                pass
-            try:
-                depths.append(float(value["depth_km"]))
-            except (KeyError, TypeError, ValueError):
-                pass
-            day = _parse_observed_at(event["observed_at"]).date().isoformat()
-            grouped.setdefault(day, []).append(event)
-        summary = {
-            "event_count": len(events),
-            "max_magnitude": max(magnitudes) if magnitudes else None,
-            "avg_depth_km": sum(depths) / len(depths) if depths else None,
-            "latest_observed_at": max((_parse_observed_at(e["observed_at"]) for e in events), default=None),
-        }
-        magnitude_distribution = [{"magnitude_band": band, "event_count": count} for band, count in bands.items() if count]
-        timeline = []
-        for day, day_events in sorted(grouped.items()):
-            day_magnitudes = []
-            for event in day_events:
-                value = event.get("value") if isinstance(event.get("value"), dict) else {}
-                try:
-                    day_magnitudes.append(float(value["magnitude"]))
-                except (KeyError, TypeError, ValueError):
-                    pass
-            timeline.append({"date": day, "event_count": len(day_events),
-                             "max_magnitude": max(day_magnitudes) if day_magnitudes else None})
-    return {
-        "data": {
-            "province": province,
-            "summary": _serialize_observation(summary),
-            "timeline": [_serialize_observation(row) for row in timeline],
-            "magnitude_distribution": [dict(row) for row in magnitude_distribution],
-        },
-        "request_id": request.state.request_id,
-        "notice": "Analiz yalnızca ANKA'da saklanan ve il bilgisi eşleşen deprem gözlemlerini kapsar; tam tarihsel arşiv veya risk tahmini değildir.",
-    }
-
-
-@app.get("/analytics/earthquakes/density")
-async def earthquake_spatial_density(
-    request: Request,
-    source_id: str | None = Query(default="afad-earthquake", min_length=1, max_length=128),
-    observed_from: datetime | None = Query(default=None, description="Inclusive ISO-8601 timestamp with timezone"),
-    observed_to: datetime | None = Query(default=None, description="Inclusive ISO-8601 timestamp with timezone"),
-    grid_size_m: float = Query(default=10000, ge=2000, le=50000),
-    location_query: str | None = Query(default=None, min_length=1, max_length=120),
-    min_magnitude: float | None = Query(default=None, ge=0, le=10),
-    max_magnitude: float | None = Query(default=None, ge=0, le=10),
-    min_depth_km: float | None = Query(default=None, ge=0, le=1000),
-    max_depth_km: float | None = Query(default=None, ge=0, le=1000),
-):
-    """Aggregate filtered stored earthquake coordinates into display-only equal-area metric cells."""
-    _validate_date_range(observed_from, observed_to)
-    if min_magnitude is not None and max_magnitude is not None and min_magnitude > max_magnitude:
-        raise HTTPException(status_code=422, detail="min_magnitude must be <= max_magnitude")
-    if min_depth_km is not None and max_depth_km is not None and min_depth_km > max_depth_km:
-        raise HTTPException(status_code=422, detail="min_depth_km must be <= max_depth_km")
-    repository = getattr(request.app.state, "repository", None)
-    if repository is not None:
-        rows = await repository.earthquake_spatial_density(
-            source_id=source_id, observed_from=observed_from,
-            observed_to=observed_to, grid_size=grid_size_m,
-            location_query=location_query, min_magnitude=min_magnitude,
-            max_magnitude=max_magnitude, min_depth_km=min_depth_km,
-            max_depth_km=max_depth_km,
-        )
-    else:
-        cells: dict[tuple[float, float], list[dict]] = {}
-        for item in _memory_earthquake_rows(
-            observed_from=observed_from, observed_to=observed_to,
-            location_query=location_query, min_magnitude=min_magnitude,
-            max_magnitude=max_magnitude, min_depth_km=min_depth_km,
-            max_depth_km=max_depth_km,
-        ):
-            if source_id and item.get("source_id") != source_id:
-                continue
-            geometry = item.get("geometry") or {}
-            coordinates = geometry.get("coordinates") if isinstance(geometry, dict) else None
-            if not isinstance(coordinates, (list, tuple)) or len(coordinates) < 2:
-                continue
-            try:
-                longitude, latitude = float(coordinates[0]), float(coordinates[1])
-            except (TypeError, ValueError):
-                continue
-            if not (-180 <= longitude <= 180 and -90 <= latitude <= 90):
-                continue
-            # EPSG:6933 Lambert Cylindrical Equal-Area projection (standard parallel 30°).
-            # This keeps cell dimensions in meters consistent across Turkey.
-            import math
-            earth_radius = 6378137.0
-            standard_parallel_cos = math.cos(math.radians(30.0))
-            x = earth_radius * math.radians(longitude)
-            y = earth_radius * math.sin(math.radians(latitude)) / standard_parallel_cos
-            snapped_x = round(x / grid_size_m) * grid_size_m
-            snapped_y = round(y / grid_size_m) * grid_size_m
-            cell_longitude = math.degrees(snapped_x / earth_radius)
-            sine_latitude = snapped_y * standard_parallel_cos / earth_radius
-            if not -1 <= sine_latitude <= 1:
-                continue
-            cell_latitude = math.degrees(math.asin(sine_latitude))
-            key = (round(cell_longitude, 6), round(cell_latitude, 6))
-            cells.setdefault(key, []).append(item)
-        rows = []
-        for (longitude, latitude), events in cells.items():
-            magnitudes, depths = [], []
-            for event in events:
-                value = event.get("value") if isinstance(event.get("value"), dict) else {}
-                try:
-                    magnitudes.append(float(value["magnitude"]))
-                except (KeyError, TypeError, ValueError):
-                    pass
-                try:
-                    depths.append(float(value["depth_km"]))
-                except (KeyError, TypeError, ValueError):
-                    pass
-            rows.append({
-                "longitude": longitude, "latitude": latitude,
-                "event_count": len(events),
-                "max_magnitude": max(magnitudes) if magnitudes else None,
-                "avg_depth_km": sum(depths) / len(depths) if depths else None,
-            })
-        rows.sort(key=lambda row: (-row["event_count"], row["latitude"], row["longitude"]))
-    return {
-        "data": rows, "count": len(rows),
-        "grid_size_meters": grid_size_m, "projection": "EPSG:6933",
-        "source_id": source_id,
-        "request_id": request.state.request_id,
-        "notice": "Yoğunluk hücreleri EPSG:6933 eş-alanlı projeksiyonda metre cinsinden gruplanır ve yalnızca ANKA'da saklanan koordinatlı deprem kayıtlarını gösterir; tehlike veya tahmin haritası değildir.",
-    }
-
-
-@app.get("/analytics/earthquakes/timeline")
-async def earthquake_timeline(
-    request: Request,
-    observed_from: datetime | None = Query(default=None, description="Inclusive ISO-8601 timestamp with timezone"),
-    observed_to: datetime | None = Query(default=None, description="Inclusive ISO-8601 timestamp with timezone"),
-    source_id: str | None = Query(default=None, min_length=1, max_length=128),
-):
-    """Return daily earthquake counts and magnitude/depth summaries for stored observations."""
-
-    _validate_date_range(observed_from, observed_to)
-    repository = getattr(request.app.state, "repository", None)
-    if repository is not None:
-        rows = await repository.earthquake_daily_timeline(
-            observed_from=observed_from, observed_to=observed_to, source_id=source_id
-        )
-    else:
-        grouped: dict[str, list[dict]] = {}
-        for item in _memory_earthquake_rows(observed_from=observed_from, observed_to=observed_to):
-            if source_id and item.get("source_id") != source_id:
-                continue
-            day = _parse_observed_at(item["observed_at"]).date().isoformat()
-            grouped.setdefault(day, []).append(item)
-        rows = []
-        for day, events in sorted(grouped.items()):
-            magnitudes, depths = [], []
-            for event in events:
-                value = event.get("value") if isinstance(event.get("value"), dict) else {}
-                try:
-                    magnitudes.append(float(value["magnitude"]))
-                except (KeyError, TypeError, ValueError):
-                    pass
-                try:
-                    depths.append(float(value["depth_km"]))
-                except (KeyError, TypeError, ValueError):
-                    pass
-            rows.append({
-                "date": day,
-                "event_count": len(events),
-                "max_magnitude": max(magnitudes) if magnitudes else None,
-                "avg_depth_km": sum(depths) / len(depths) if depths else None,
-            })
-    return {
-        "data": rows,
-        "count": len(rows),
-        "request_id": request.state.request_id,
-        "notice": "Günlük seri yalnızca ANKA'da saklanan deprem gözlemlerini kapsar; kaynak arşivinin eksiksizliğini göstermez.",
-    }
-
-
-@app.get("/sources/afad/earthquakes/coverage")
-async def afad_earthquake_archive_coverage(request: Request):
-    """Describe stored AFAD archive coverage; this is not a completeness guarantee."""
-    repository = getattr(request.app.state, "repository", None)
-    if repository is not None:
-        coverage = await repository.earthquake_archive_coverage()
-    else:
-        rows = [
-            item for item in _memory_earthquake_rows()
-            if item.get("source_id") == AFAD_SOURCE["source_id"]
-        ]
-        times = [_parse_observed_at(item["observed_at"]) for item in rows]
-        provinces = {
-            str((item.get("value") or {}).get("province", "")).strip()
-            for item in rows
-            if isinstance(item.get("value"), dict)
-            and str((item.get("value") or {}).get("province", "")).strip()
-        }
-        coverage = {
-            "record_count": len(rows),
-            "oldest_observed_at": min(times) if times else None,
-            "newest_observed_at": max(times) if times else None,
-            "province_count": len(provinces),
-        }
-    for key in ("oldest_observed_at", "newest_observed_at"):
-        value = coverage.get(key)
-        if isinstance(value, datetime):
-            coverage[key] = value.astimezone(timezone.utc).isoformat().replace("+00:00", "Z")
-    return {
-        "data": coverage,
-        "source": AFAD_SOURCE["source_id"],
-        "coverage_status": "stored_records_only",
-        "notice": "Bu aralık ANKA'da saklanan kayıtları gösterir; AFAD tarihsel servis kapsamını veya arşivin eksiksizliğini garanti etmez.",
-        "request_id": request.state.request_id,
-    }
-
-
-@app.post("/sources/afad/earthquakes/sync")
-async def sync_afad_earthquakes(
-    request: Request,
-    limit: int = Query(default=100, ge=1, le=1000),
-    min_magnitude: float | None = Query(default=None, ge=0, le=10),
-):
-    """Fetch latest AFAD events and ingest them with source attribution."""
-    client = AfadEarthquakeClient()
-    try:
-        records = await client.fetch_latest(limit=limit, min_magnitude=min_magnitude)
-    except (AfadSourceError, ValueError) as error:
-        raise HTTPException(status_code=502, detail=str(error)) from error
-
-    repository = getattr(request.app.state, "repository", None)
-    ingested: list[dict] = []
-    if repository is not None:
-        await repository.register_source(AFAD_SOURCE)
-    source = SourceMetadata(**AFAD_SOURCE)
-    for record in records:
-        try:
-            observation = normalize_observation(
-                record, source, ingested_at=datetime.now(timezone.utc)
-            )
-        except (DataValidationError, ValueError):
-            continue
-        normalized = observation.to_dict()
-        if repository is not None:
-            stored = await repository.insert_observation(normalized)
-            normalized = _serialize_observation(stored)
-        else:
-            _store_memory_observation(normalized)
-        ingested.append(_serialize_observation(normalized))
-
-    return {
-        "data": ingested, "count": len(ingested), "source": AFAD_SOURCE["source_id"],
-        "request_id": request.state.request_id,
-        "notice": "AFAD is the originating source; observations are marked unverified pending ANKA validation.",
     }
