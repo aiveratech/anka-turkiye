@@ -6,6 +6,7 @@ source-aware Observation instances and does not reinterpret scientific values.
 from __future__ import annotations
 
 from datetime import datetime, timezone
+import re
 from typing import Any, Mapping
 
 from .models import Observation, SourceMetadata
@@ -89,6 +90,12 @@ def adapt_modis_geojson(
     granule_id = metadata.get("granule_id")
     if not isinstance(granule_id, str) or not granule_id.strip():
         raise DataValidationError("MODIS granule_id is required")
+    source_sha256 = metadata.get("source_sha256")
+    if source_sha256 is not None and (
+        not isinstance(source_sha256, str)
+        or re.fullmatch(r"[0-9a-fA-F]{64}", source_sha256) is None
+    ):
+        raise DataValidationError("MODIS source_sha256 must be a 64-character hexadecimal SHA-256 digest")
 
     for index, feature in enumerate(features):
         if not isinstance(feature, Mapping) or feature.get("type") != "Feature":
