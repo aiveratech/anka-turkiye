@@ -91,3 +91,7 @@ features per granule. The pipeline checks this before sending any request and
 fails safely when a converted swath exceeds the limit. This avoids partial or
 misleading manifest writes; spatially bounded/partitioned granule ingestion is
 a separate backend capability still to be implemented.
+
+## Spatial subset semantics
+
+The pipeline retains only native 5-km sample points whose centers fall inside the same broad Turkey bounding box used for LAADS discovery (W25–E45, S35–N43). It records both the pre-filter source feature count and the ingested feature count, plus the exact bounding-box definition in granule conversion metadata and each observation value. This is a rectangular discovery/ingestion AOI, not an administrative Turkey boundary; points outside it remain in the downloaded source file but are not uploaded. If the clipped subset still exceeds the API's 10,000-feature limit, upload is refused without sending a request.
