@@ -26,6 +26,28 @@
   };
  }
 
+ function describeCloudMaskByte0(value){
+  const decoded=decodeCloudMaskByte0(value);
+  if(!decoded.valid)return decoded;
+  const confidenceLabels={
+   'confident-cloudy':'Yüksek güvenle bulutlu',
+   'probably-cloudy':'Muhtemelen bulutlu',
+   'probably-clear':'Muhtemelen açık',
+   'confident-clear':'Yüksek güvenle açık',
+   'not-determined':'Belirlenemedi'
+  };
+  const landWaterLabels={water:'Su',coastal:'Kıyı',desert:'Çöl',land:'Kara'};
+  return {
+   ...decoded,
+   confidenceLabel:confidenceLabels[decoded.confidence],
+   dayNightLabel:decoded.dayNight==='day'?'Gündüz':'Gece',
+   sunglintLabel:decoded.sunglint?'Güneş parlaması var':'Güneş parlaması yok',
+   snowIceLabel:decoded.snowIce?'Kar/buz arka planı var':'Kar/buz arka planı yok',
+   landWaterLabel:landWaterLabels[decoded.landWater],
+   determinedLabel:decoded.determined?'Bulut maskesi belirlendi':'Bulut maskesi belirlenemedi'
+  };
+ }
+
  function decodeCloudMaskBytes(bytes,options={}){
   if(!bytes||typeof bytes.length!=='number'||bytes.length===0)return {valid:false,reason:'invalid-byte-array'};
   const offset=options.byteOffset??0;
@@ -72,5 +94,5 @@
   }
   return {valid:true,mask,pixelCount:decodedPixels.length,clearPixels,excludedPixels,undeterminedPixels,coverage:clearPixels/decodedPixels.length,policy:{acceptedConfidence:accepted.slice(),excludeNight:options.excludeNight===true,excludeSunglint:options.excludeSunglint===true,excludeSnowIce:options.excludeSnowIce===true}};
  }
- return {decodeCloudMaskByte0,decodeCloudMaskBytes,validateSwathAlignment,createClearPixelMask};
+ return {decodeCloudMaskByte0,describeCloudMaskByte0,decodeCloudMaskBytes,validateSwathAlignment,createClearPixelMask};
 });
