@@ -220,3 +220,28 @@ test('Earth Watch loads MODIS decoder before map UI and displays decoded flags',
   assert.match(earthJs, /describeCloudMaskByte0/);
   assert.match(earthJs, /ham MODIS bayraklarıdır/);
 });
+
+test('MODIS observation filters combine confidence, day/night, surface and geographic bounds', () => {
+  const filter = require('../modis-observation-filter.js');
+  const modis = require('../modis-cloud-mask.js');
+  const features = [
+    { type:'Feature', geometry:{type:'Point',coordinates:[35,39]}, properties:{cloud_mask_byte0:1|(3<<1)|(1<<3)|(1<<4)|(1<<6),swath_row:0,swath_column:0} },
+    { type:'Feature', geometry:{type:'Point',coordinates:[36,40]}, properties:{cloud_mask_byte0:1|(0<<1)|(0<<3)|(1<<4)|(3<<6),swath_row:0,swath_column:1} },
+    { type:'Feature', geometry:{type:'Point',coordinates:[50,10]}, properties:{cloud_mask_byte0:0,swath_row:0,swath_column:2} }
+  ];
+  const result=filter.filterFeatures(features,{confidence:'confident-clear',dayNight:'day',surface:'coastal',minLatitude:35,maxLatitude:42,minLongitude:25,maxLongitude:45},modis.decodeCloudMaskByte0);
+  assert.equal(result.valid,true);
+  assert.equal(result.total,3);
+  assert.equal(result.matched,1);
+  assert.equal(result.features[0],features[0]);
+  assert.equal(filter.filterFeatures(features,{minLatitude:50,maxLatitude:10},modis.decodeCloudMaskByte0).reason,'latitude-order');
+  assert.equal(filter.filterFeatures(features,{minLongitude:60,maxLongitude:20},modis.decodeCloudMaskByte0).reason,'longitude-order');
+});
+
+test('Earth Watch exposes MODIS observation and geographic filters', () => {
+  const earthHtml=fs.readFileSync(path.join(__dirname,'..','earth-watch.html'),'utf8');
+  const earthJs=fs.readFileSync(path.join(__dirname,'..','earth-watch.js'),'utf8');
+  for(const id of ['modisConfidence','modisDayNight','modisSurface','modisMinLat','modisMaxLat','modisMinLon','modisMaxLon','resetModisFilters','modisFilterCount'])assert.match(earthHtml,new RegExp('id="'+id+'"'));
+  assert.ok(earthHtml.indexOf('modis-observation-filter.js')<earthHtml.indexOf('earth-watch.js'));
+  assert.match(earthJs,/applyModisFilters/);
+});
