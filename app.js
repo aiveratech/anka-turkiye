@@ -106,23 +106,41 @@ function toggleCompareMode(enabled){
   if(!satelliteEnabled){satelliteEnabled=true;satelliteLayer.show=true;streetLayer.show=false;if(satelliteModeButton){satelliteModeButton.textContent='Standart Harita';satelliteModeButton.setAttribute('aria-pressed','true')}}
   const previous=new Date(activeImageryDate+'T00:00:00Z');previous.setUTCDate(previous.getUTCDate()-1);
   const previousText=previous.toISOString().slice(0,10);
-  compareDateA.value=previousText;compareDateB.value=activeImageryDate;
+  compareDateA.value=previousText;compareDateB.value=activeImageryDate;appliedCompareDateA=previousText;appliedCompareDateB=activeImageryDate;
   compareDateA.min=earliestImageryDate;compareDateB.min=earliestImageryDate;compareDateA.max=imageryDateText;compareDateB.max=imageryDateText;
   if(!compareViewerA){const a=createCompareViewer('compareMapA',previousText);compareViewerA=a.viewer;compareLayerA=a.layer;const b=createCompareViewer('compareMapB',activeImageryDate);compareViewerB=b.viewer;compareLayerB=b.layer;compareViewerA.camera.changed.addEventListener(syncCompareCamera)}
   else{compareLayerA=setCompareDate(compareViewerA,compareLayerA,previousText);compareLayerB=setCompareDate(compareViewerB,compareLayerB,activeImageryDate)}
   copyMainCameraToCompare();
-  if(compareStatus)compareStatus.textContent='Sol haritayı hareket ettirin; sağ panel eşzamanlı izler';
+  refreshCompareStatus();
  }else{
   if(compareStatus)compareStatus.textContent='Karşılaştırma kapalı';
  }
  mapViewer.scene.requestRender();
 }
 if(compareModeButton)compareModeButton.addEventListener('click',()=>toggleCompareMode(comparePanel.hidden));
+let appliedCompareDateA='',appliedCompareDateB='';
+function refreshCompareStatus(){
+ if(!compareStatus||!compareDateA||!compareDateB)return;
+ const result=window.ANKA_IMAGERY_COMPARE.validateDatePair(compareDateA.value,compareDateB.value,earliestImageryDate,imageryDateText);
+ if(!result.valid){
+  compareStatus.textContent=result.reason==='same-date'?'Aynı tarih seçildi · Fark karşılaştırması yapılamaz':result.reason==='out-of-range'?'Tarih aralığı geçersiz':'Geçerli iki tarih seçin';
+  return;
+ }
+ compareStatus.textContent='Görüntüler arasında '+result.daysApart+' gün var · Görsel inceleme; otomatik hasar tespiti değildir';
+}
 function updateCompareDate(input,which){
  const dateText=input.value;
- if(!dateText||dateText<earliestImageryDate||dateText>imageryDateText){toast('Karşılaştırma tarihi geçerli aralıkta değil.');return}
- if(which==='A'&&compareViewerA)compareLayerA=setCompareDate(compareViewerA,compareLayerA,dateText);
- if(which==='B'&&compareViewerB)compareLayerB=setCompareDate(compareViewerB,compareLayerB,dateText);
+ const otherDate=which==='A'?compareDateB.value:compareDateA.value;
+ const result=window.ANKA_IMAGERY_COMPARE.validateDatePair(which==='A'?dateText:otherDate,which==='B'?dateText:otherDate,earliestImageryDate,imageryDateText);
+ if(!result.valid){
+  input.value=which==='A'?appliedCompareDateA:appliedCompareDateB;
+  refreshCompareStatus();
+  toast(result.reason==='same-date'?'İki görüntü için farklı tarihler seçin.':'Karşılaştırma tarihi geçerli aralıkta değil.');
+  return;
+ }
+ if(which==='A'&&compareViewerA){compareLayerA=setCompareDate(compareViewerA,compareLayerA,dateText);appliedCompareDateA=dateText}
+ if(which==='B'&&compareViewerB){compareLayerB=setCompareDate(compareViewerB,compareLayerB,dateText);appliedCompareDateB=dateText}
+ refreshCompareStatus();
 }
 if(compareDateA)compareDateA.addEventListener('change',()=>updateCompareDate(compareDateA,'A'));
 if(compareDateB)compareDateB.addEventListener('change',()=>updateCompareDate(compareDateB,'B'));
