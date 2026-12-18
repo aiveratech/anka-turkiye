@@ -6,7 +6,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from modis_hdf4 import ModisHdfError, read_cloud_mask_byte0, read_geolocation_5km
+from modis_hdf4 import ModisHdfError, read_cloud_mask_byte0, read_geolocation_5km, sample_cloud_mask_centers
 
 
 class FakeDataset:
@@ -111,6 +111,30 @@ class ModisHdfReaderTests(unittest.TestCase):
             with self.assertRaisesRegex(ModisHdfError, "dimensions do not match"):
                 read_geolocation_5km(self.path)
         self.assertTrue(handle.closed)
+
+
+    def test_samples_center_pixel_of_each_five_by_five_cell(self):
+        grid = [[row * 10 + column for column in range(10)] for row in range(10)]
+        result = sample_cloud_mask_centers(grid, 2, 2)
+        self.assertEqual(result["byte0"], [[22, 27], [72, 77]])
+        self.assertEqual(result["sampling"], "center-1km-pixel-3x3-per-5km-cell")
+        self.assertTrue(result["georeferenced"])
+        self.assertFalse(result["resampled"])
+        self.assertFalse(result["reprojected"])
+
+    def test_allows_four_trailing_across_swath_pixels(self):
+        grid = [[0] * 14 for _ in range(5)]
+        grid[2][2] = 12
+        grid[2][7] = 34
+        result = sample_cloud_mask_centers(grid, 1, 2)
+        self.assertEqual(result["byte0"], [[12, 34]])
+        self.assertEqual(result["trailing_across_swath_pixels_dropped"], 4)
+
+    def test_rejects_invalid_grid_dimensions(self):
+        with self.assertRaisesRegex(ModisHdfError, "along-swath"):
+            sample_cloud_mask_centers([[0] * 5 for _ in range(4)], 1, 1)
+        with self.assertRaisesRegex(ModisHdfError, "trailing-pixel"):
+            sample_cloud_mask_centers([[0] * 10 for _ in range(5)], 1, 1)
 
     def test_rejects_missing_file(self):
         with self.assertRaisesRegex(ModisHdfError, "does not exist"):
