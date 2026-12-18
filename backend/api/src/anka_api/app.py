@@ -15,7 +15,8 @@ from fastapi import FastAPI, HTTPException, Query, Request
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict, Field
 
-from anka_data.models import SourceMetadata
+from anka_data.models import DataQuality, Observation, SourceMetadata
+from anka_data.fusion import FusionError, correlate_observations
 from anka_data.normalize import DataValidationError, normalize_observation
 from anka_api.database import ObservationRepository
 from afad_source import AFAD_SOURCE, AfadEarthquakeClient, AfadSourceError
@@ -737,3 +738,86 @@ async def sync_afad_earthquakes(
         "request_id": request.state.request_id,
         "notice": "AFAD is the originating source; observations are marked unverified pending ANKA validation.",
     }
+
+
+def _stored_observation_to_canonical(item: dict) -> Observation:
+    """Rebuild the canonical data-engine model from an API/repository row."""
+    value = item.get("value")
+    if isinstance(value, str):
+        value = json.loads(value)
+    geometry = item.get("geometry")
+    if geometry is None and item.get("longitude") is not None:
+        geometry = {"type": "Point", "coordinates": [item["longitude"], item["latitude"]]}
+    coordinates = geometry.get("coordinates") if isinstance(geometry, dict) else None
+    longitude, latitude = (coordinates[0], coordinates[1]) if coordinates else (None, None)
+    return Observation(
+        source_id=item["source_id"],
+        source_record_id=item.get("source_record_id"),
+        observed_at=_parse_observed_at(item["observed_at"]),
+        ingested_at=_parse_observed_at(item["ingested_at"]),
+        measurement_type=item["measurement_type"],
+        value=value,
+        unit=item.get("unit"),
+        longitude=longitude,
+        latitude=latitude,
+        quality=DataQuality(item.get("quality", "unverified")),
+        license_ref=item["license_ref"],
+    )
+
+
+@app.get("/observations/fusion")
+async def fused_observations(
+    request: Request,
+    observed_from: datetime | None = Query(default=None, description="Inclusive ISO-8601 timestamp with timezone"),
+    observed_to: datetime | None = Query(default=None, description="Inclusive ISO-8601 timestamp with timezone"),
+    max_distance_km: float = Query(default=25.0, gt=0, le=20000),
+    max_time_delta_seconds: float = Query(default=3600.0, gt=0, le=31536000),
+    limit: int = Query(default=500, ge=1, le=500),
+):
+    """Correlate stored cross-source observations without merging raw measurements."""
+    _validate_date_range(observed_from, observed_to)
+    repository = getattr(request.app.state, "repository", None)
+    if repository is not None:
+        rows = await repository.list_observations(
+            observed_from=observed_from,
+            observed_to=observed_to,
+            limit=limit,
+        )
+    else:
+        with _lock:
+            rows = [dict(item) for item in _observations]
+        rows = [
+            item for item in rows
+            if (observed_from is None or _parse_observed_at(item["observed_at"]) >= observed_from)
+            and (observed_to is None or _parse_observed_at(item["observed_at"]) <= observed_to)
+        ]
+        rows.sort(key=lambda item: _parse_observed_at(item["observed_at"]), reverse=True)
+        rows = rows[:limit]
+
+    try:
+        canonical = [_stored_observation_to_canonical(item) for item in rows]
+        result = correlate_observations(
+            canonical,
+            max_distance_km=max_distance_km,
+            max_time_delta_seconds=max_time_delta_seconds,
+        )
+    except (FusionError, DataValidationError, ValueError, KeyError, TypeError) as error:
+        raise HTTPException(status_code=422, detail=f"stored observations cannot be fused: {error}") from error
+
+    payload = result.to_dict()
+    payload["filters"] = {
+        "observed_from": observed_from.astimezone(timezone.utc).isoformat().replace("+00:00", "Z") if observed_from else None,
+        "observed_to": observed_to.astimezone(timezone.utc).isoformat().replace("+00:00", "Z") if observed_to else None,
+        "max_distance_km": max_distance_km,
+        "max_time_delta_seconds": max_time_delta_seconds,
+        "limit": limit,
+    }
+    payload["count"] = len(result.observations)
+    payload["link_count"] = len(result.links)
+    payload["request_id"] = request.state.request_id
+    payload["notice"] = (
+        "Bağlantılar yalnızca farklı kaynaklı gözlemler arasındaki zaman-konum yakınlığını gösterir; "
+        "nedensellik, doğrulanmış etki veya risk tahmini değildir. Sonuçlar yalnızca ANKA'da saklanan "
+        "ve sorgu limitine giren kayıtları kapsar."
+    )
+    return payload
