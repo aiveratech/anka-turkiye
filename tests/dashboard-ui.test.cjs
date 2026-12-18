@@ -278,3 +278,10 @@ test('Earth Watch exposes MODIS summary and filtered data exports', () => {
  for(const id of ['modisSummaryTotal','modisSummaryDetermined','modisSummaryClear','modisSummaryCloudy','exportModisCsv','exportModisGeoJson'])assert.match(html,new RegExp('id="'+id+'"'));
  assert.match(js,/exportModisCsv/);assert.match(js,/exportModisGeoJson/);assert.match(js,/summarizeFeatures/);
 });
+
+test('Earth Watch displays MODIS acquisition time and granule identity when present', () => {
+ const js=fs.readFileSync(path.join(__dirname,'..','earth-watch.js'),'utf8');
+ assert.match(js,/parsed\.metadata\?\.acquisition_date/);
+ assert.match(js,/parsed\.metadata\?\.granule_id/);
+ assert.match(js,/acquisition_time_utc/);
+});
