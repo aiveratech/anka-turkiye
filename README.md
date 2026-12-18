@@ -74,3 +74,6 @@ Ana haritadaki NASA GIBS MODIS Terra True Color katmanında tarih seçilebilir. 
 ### Uydu görüntülerini karşılaştırma
 
 Ana panelde **Tarihleri karşılaştır** seçeneği iki farklı NASA GIBS MODIS Terra görüntüsünü yan yana gösterir. Sol panelin harita hareketi sağ panele eşzamanlı aktarılır; iki tarihin seçimi bağımsızdır. Bu, görsel inceleme aracıdır; otomatik değişim veya hasar tespiti değildir. Veri kapsamı için [kaynak notlarına](data-sources/README.md) bakın.
+
+
+Karşılaştırma görünümünde Türkiye geneli, coğrafi bölgeler ve Sivas, İstanbul, İzmir, Hatay çevresi için odak alanı seçilebilir. Bunlar yaklaşık kamera alanlarıdır; resmî sınır veya otomatik değişim analizi değildir.
