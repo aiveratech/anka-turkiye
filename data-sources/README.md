@@ -59,3 +59,10 @@ Koşulları doğrulanmayan servisler etkinleştirilmez. AFAD adapter'ı kaynak a
 - Bu modül HDF-EOS dosyası indirme/okuma, `Cloud_Mask` SDS çıkarma, swath geolocation, yeniden projeksiyon veya GIBS görüntüleriyle piksel hizalama yapmaz. Ayrıca `Quality_Assurance` SDS içindeki 10 baytlık QA bit alanlarını henüz çözümlemez.
 - MODIS bulut maskesinin kendi çözünürlüğü ve swath geometrisi, GIBS True Color karo grid'i ile doğrudan aynı değildir. Yeniden örnekleme/ortak grid kurulmadan maskeyi RGB piksellerine uygulamak geçerli kabul edilmez.
 - QA bit alanları için Collection 6.1 QA Plan esas alınmalıdır: https://modis-images.gsfc.nasa.gov/_docs/QA_Plan_C61_Master_2017_03_15.pdf
+
+### MODIS mask byte-array girişi ve hizalama kapısı
+
+- `decodeCloudMaskBytes` fonksiyonu, önceden HDF-EOS/Cloud_Mask SDS içinden çıkarılmış byte dizisini açık byte offset, pixel stride ve pixel count ile çözümler.
+- Bu giriş fonksiyonu HDF/HDF-EOS dosyası açmaz, SDS seçmez veya swath geolocation üretmez. Bayt dizisinin doğru SDS'den ve doğru ürün alanından çıkarılmış olması çağıranın sorumluluğundadır.
+- `validateSwathAlignment` tarih, CRS, raster boyutu, bounding box ve çözünürlüğün birebir uyumunu zorunlu tutar. Uyumsuz swath ile GIBS görüntüsü maskeleme analizine alınmaz.
+- MOD35_L2 swath geometrisi genellikle GIBS XYZ/WMTS karo grid'iyle aynı değildir. Bu nedenle bu sürümde gerçek MODIS maskesi GIBS RGB görüntüsüne otomatik uygulanmaz; ortak grid'e yeniden örnekleme ve geolocation dönüşümü sonraki entegrasyon işidir.
