@@ -68,7 +68,8 @@ function exportFilteredCsv(){
  document.body.appendChild(link);link.click();link.remove();URL.revokeObjectURL(url);
 }
 function exportQualityCsv(){
- const csv=ANKA_CSV_EXPORT.buildQualityCsv(currentItems,qualityByRecordId);
+ const exportItems=ANKA_CSV_EXPORT.filterQualityItems(currentItems,qualityByRecordId,qualityMapFilter);
+ const csv=ANKA_CSV_EXPORT.buildQualityCsv(exportItems,qualityByRecordId);
  const blob=new Blob([csv],{type:'text/csv;charset=utf-8;'}),url=URL.createObjectURL(blob),link=document.createElement('a');
  link.href=url;link.download='anka-earth-watch-quality-'+new Date().toISOString().slice(0,10)+'.csv';
  document.body.appendChild(link);link.click();link.remove();URL.revokeObjectURL(url);

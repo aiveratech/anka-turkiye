@@ -23,6 +23,16 @@
   });
   return '\uFEFF'+[qualityColumns,...rows].map(row=>row.map(quote).join(';')).join('\r\n');
  }
+ function filterQualityItems(items,qualityByRecordId,filter='all'){
+  const records=Array.isArray(items)?items:[];
+  if(!['all','complete','partial','invalid','unassessed'].includes(filter))throw new TypeError('Unknown quality filter');
+  if(filter==='all')return records.slice();
+  const qualityMap=qualityByRecordId instanceof Map?qualityByRecordId:new Map(Object.entries(qualityByRecordId||{}));
+  return records.filter(item=>{
+   const quality=qualityMap.get(String(item.source_record_id||''));
+   return filter==='unassessed'?!quality:quality?.assessment===filter;
+  });
+ }
  function assessRecords(items){
   const records=Array.isArray(items)?items:[];
   const total=records.length;
@@ -35,5 +45,5 @@
   const unverified=records.filter(item=>!item.quality||item.quality==='unverified').length;
   return {total,validCoordinates,missingOrInvalidCoordinates:total-validCoordinates,validTimestamps,missingOrInvalidTimestamps:total-validTimestamps,identifiedRecords,missingRecordIds:total-identifiedRecords,unverified};
  }
- return {buildCsv,buildQualityCsv,assessRecords};
+ return {buildCsv,buildQualityCsv,filterQualityItems,assessRecords};
 });

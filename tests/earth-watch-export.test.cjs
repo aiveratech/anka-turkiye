@@ -31,3 +31,28 @@ test('quality CSV neutralizes spreadsheet formulas and labels missing assessment
  assert.match(csv,/"'  @SUM\(1,1\)"/);
  assert.match(csv,/"Değerlendirme dışı"/);
 });
+
+test('quality filter selects matching assessments and treats missing reports as unassessed',()=>{
+ const {filterQualityItems}=require('../earth-watch-export.js');
+ const items=[
+  {source_record_id:'complete-1'},
+  {source_record_id:'partial-1'},
+  {source_record_id:'invalid-1'},
+  {source_record_id:'missing-1'},
+  {source_record_id:'empty-id'}
+ ];
+ const quality=new Map([
+  ['complete-1',{assessment:'complete'}],
+  ['partial-1',{assessment:'partial'}],
+  ['invalid-1',{assessment:'invalid'}]
+ ]);
+ assert.deepEqual(filterQualityItems(items,quality,'complete'),[items[0]]);
+ assert.deepEqual(filterQualityItems(items,quality,'partial'),[items[1]]);
+ assert.deepEqual(filterQualityItems(items,quality,'invalid'),[items[2]]);
+ assert.deepEqual(filterQualityItems(items,quality,'unassessed'),[items[3],items[4]]);
+ assert.deepEqual(filterQualityItems(items,quality,'all'),items);
+});
+test('quality filter rejects unsupported filter values',()=>{
+ const {filterQualityItems}=require('../earth-watch-export.js');
+ assert.throws(()=>filterQualityItems([],new Map(),'unknown'),/Unknown quality filter/);
+});
