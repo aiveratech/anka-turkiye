@@ -83,6 +83,38 @@ class SourceAdapterFusionTests(unittest.TestCase):
         self.assertNotEqual(fused.observations[0].measurement_type,
                             fused.observations[1].measurement_type)
 
+    def test_rejects_malformed_modis_source_sha256(self):
+        payload = {
+            "type": "FeatureCollection",
+            "metadata": {
+                "product": "MOD35_L2",
+                "grid": "native-modis-5km-swath",
+                "reprojected": False,
+                "granule_id": "granule-1",
+                "acquisition_date": "2026-12-18",
+                "acquisition_time_utc": "09:50",
+                "source_sha256": "not-a-sha256",
+            },
+            "features": [],
+        }
+        with self.assertRaisesRegex(DataValidationError, "source_sha256"):
+            adapt_modis_geojson(payload, ingested_at=INGESTED)
+
+    def test_allows_legacy_modis_payload_without_source_sha256(self):
+        payload = {
+            "type": "FeatureCollection",
+            "metadata": {
+                "product": "MOD35_L2",
+                "grid": "native-modis-5km-swath",
+                "reprojected": False,
+                "granule_id": "granule-1",
+                "acquisition_date": "2026-12-18",
+                "acquisition_time_utc": "09:50",
+            },
+            "features": [],
+        }
+        self.assertEqual(adapt_modis_geojson(payload, ingested_at=INGESTED), [])
+
     def test_rejects_reprojected_or_wrong_product_modis_payload(self):
         with self.assertRaises(DataValidationError):
             adapt_modis_geojson({"type": "FeatureCollection", "metadata": {
