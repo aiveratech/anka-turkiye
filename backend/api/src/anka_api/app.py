@@ -1071,6 +1071,16 @@ async def observation_quality(
     except (ValueError, TypeError, KeyError) as error:
         raise HTTPException(status_code=422, detail=f"stored observations cannot be quality-assessed: {error}") from error
 
+    for report, observation in zip(result["reports"], canonical, strict=True):
+        report["observation"] = {
+            "source_record_id": observation.source_record_id,
+            "source_id": observation.source_id,
+            "measurement_type": observation.measurement_type,
+            "observed_at": observation.observed_at.astimezone(timezone.utc).isoformat().replace("+00:00", "Z"),
+            "longitude": observation.longitude,
+            "latitude": observation.latitude,
+        }
+
     result["filters"] = {
         "source_id": source_id,
         "measurement_type": measurement_type,
