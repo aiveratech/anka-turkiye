@@ -566,10 +566,6 @@ class ApiApplicationTests(unittest.TestCase):
             422,
         )
 
-
-if __name__ == "__main__":
-    unittest.main()
-
     def test_source_status_reports_stored_coverage_not_live_connectivity(self):
         response = self.client.post("/observations", json={
             "source": {**self.source(), "source_id": "afad-earthquake"},
@@ -589,3 +585,6 @@ if __name__ == "__main__":
         self.assertEqual(body["status_scope"], "local_storage_only")
         self.assertIn("anlık bağlantı testi yapmaz", body["notice"])
 
+
+if __name__ == "__main__":
+    unittest.main()
