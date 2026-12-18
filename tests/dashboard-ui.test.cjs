@@ -69,3 +69,27 @@ test('pixel comparison validates options and pixel buffer length', () => {
   assert.equal(compare.compareRgba(image, image, { threshold: -1 }).reason, 'invalid-options');
   assert.equal(compare.compareRgba({ ...image, data: new Uint8ClampedArray([1, 2]) }, image).reason, 'invalid-pixel-data');
 });
+
+test('raster comparison requires matching extent, CRS, dimensions and resolution', () => {
+  const compare = require('../pixel-compare.js');
+  const base = { date: '2026-12-17', crs: 'EPSG:3857', width: 2, height: 2, bbox: [0, 0, 100, 100], resolutionX: 50, resolutionY: 50 };
+  const aligned = { ...base, date: '2026-12-18' };
+  assert.equal(compare.validateRasterPair(base, aligned).valid, true);
+  assert.equal(compare.validateRasterPair(base, { ...aligned, bbox: [1, 0, 100, 100] }).reason, 'extent-mismatch');
+  assert.equal(compare.validateRasterPair(base, { ...aligned, crs: 'EPSG:4326' }).reason, 'crs-mismatch');
+  assert.equal(compare.validateRasterPair(base, { ...aligned, resolutionX: 25 }).reason, 'resolution-mismatch');
+  assert.equal(compare.validateRasterPair(base, { ...aligned, width: 4 }).reason, 'dimension-mismatch');
+});
+
+test('raster comparison rejects invalid and identical dates and gates pixel analysis', () => {
+  const compare = require('../pixel-compare.js');
+  const metaA = { date: '2026-12-17', crs: 'EPSG:3857', width: 1, height: 1, bbox: [0, 0, 1, 1], resolutionX: 1, resolutionY: 1 };
+  const metaB = { ...metaA, date: '2026-12-18' };
+  assert.equal(compare.validateRasterPair(metaA, { ...metaB, date: '2026-02-30' }).reason, 'invalid-or-identical-dates');
+  assert.equal(compare.validateRasterPair(metaA, { ...metaB, date: '2026-12-17' }).reason, 'invalid-or-identical-dates');
+  const pixels = { width: 1, height: 1, data: new Uint8ClampedArray([10, 20, 30, 255]) };
+  const result = compare.compareRasterPair({ metadata: metaA, image: pixels }, { metadata: metaB, image: pixels });
+  assert.equal(result.valid, true);
+  assert.equal(result.changedPixels, 0);
+  assert.equal(result.crs, 'EPSG:3857');
+});
