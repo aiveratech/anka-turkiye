@@ -290,31 +290,15 @@ async def ingest_modis_granule(payload: dict, request: Request):
     except (DataValidationError, ValueError, TypeError) as error:
         raise HTTPException(status_code=422, detail=f"invalid MODIS granule: {error}") from error
 
-    source = {
-        "source_id": MODIS_METADATA.source_id,
-        "display_name": MODIS_METADATA.display_name,
-        "license_ref": MODIS_METADATA.license_ref,
-        "attribution": MODIS_METADATA.attribution,
-        "terms_url": MODIS_METADATA.terms_url,
-    }
-    repository = getattr(request.app.state, "repository", None)
-    if repository is not None:
-        await repository.register_source(source)
-
-    stored_count = 0
-    for observation in observations:
-        normalized = observation.to_dict()
-        if repository is not None:
-            await repository.insert_observation(normalized)
-        else:
-            _store_memory_observation(normalized)
-        stored_count += 1
-
     metadata = payload.get("metadata", {})
     granule_id = metadata["granule_id"]
     source_sha256 = metadata.get("source_sha256")
-    if not isinstance(source_sha256, str) or len(source_sha256) != 64:
-        raise HTTPException(status_code=422, detail="MODIS ingestion requires source_sha256 for granule provenance")
+    if (
+        not isinstance(source_sha256, str)
+        or len(source_sha256) != 64
+        or any(character not in "0123456789abcdefABCDEF" for character in source_sha256)
+    ):
+        raise HTTPException(status_code=422, detail="MODIS ingestion requires a valid source_sha256 for granule provenance")
     try:
         acquisition_at = datetime.strptime(
             f"{metadata['acquisition_date']}T{metadata['acquisition_time_utc']}",
@@ -341,6 +325,27 @@ async def ingest_modis_granule(payload: dict, request: Request):
             ) if key in metadata
         },
     }
+
+    source = {
+        "source_id": MODIS_METADATA.source_id,
+        "display_name": MODIS_METADATA.display_name,
+        "license_ref": MODIS_METADATA.license_ref,
+        "attribution": MODIS_METADATA.attribution,
+        "terms_url": MODIS_METADATA.terms_url,
+    }
+    repository = getattr(request.app.state, "repository", None)
+    if repository is not None:
+        await repository.register_source(source)
+
+    stored_count = 0
+    for observation in observations:
+        normalized = observation.to_dict()
+        if repository is not None:
+            await repository.insert_observation(normalized)
+        else:
+            _store_memory_observation(normalized)
+        stored_count += 1
+
     if repository is not None:
         saved_manifest = await repository.upsert_source_granule(manifest)
     else:
