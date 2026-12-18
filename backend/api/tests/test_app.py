@@ -1,5 +1,5 @@
 import unittest
-from unittest.mock import AsyncMock, patch
+from unittest.mock import AsyncMock, MagicMock, patch
 from fastapi.testclient import TestClient
 
 from anka_api.app import app, _observations, _lock
@@ -56,20 +56,26 @@ class ApiApplicationTests(unittest.TestCase):
     @patch("anka_api.app.asyncpg.create_pool", new_callable=AsyncMock)
     def test_lifespan_marks_database_unavailable_when_pool_creation_fails(self, create_pool):
         create_pool.side_effect = OSError("database unavailable")
-        with TestClient(app) as client:
-            self.assertEqual(app.state.database_status, "unavailable")
-            health = client.get("/health")
-            self.assertEqual(health.json()["status"], "degraded")
-            self.assertEqual(health.json()["database"], "unavailable")
-            ready = client.get("/ready")
-            self.assertEqual(ready.status_code, 503)
+        with patch.dict("os.environ", {"DATABASE_URL": "postgresql://test"}):
+            with TestClient(app) as client:
+                self.assertEqual(app.state.database_status, "unavailable")
+                health = client.get("/health")
+                self.assertEqual(health.json()["status"], "degraded")
+                self.assertEqual(health.json()["database"], "unavailable")
+                ready = client.get("/ready")
+                self.assertEqual(ready.status_code, 503)
 
     @patch("anka_api.app.asyncpg.create_pool", new_callable=AsyncMock)
     def test_readiness_checks_database_connection(self, create_pool):
         connection = AsyncMock()
         connection.fetchval.return_value = 1
-        pool = AsyncMock()
-        pool.acquire.return_value.__aenter__.return_value = connection
+        class AcquireContext:
+            async def __aenter__(self):
+                return connection
+            async def __aexit__(self, exc_type, exc, traceback):
+                return False
+        pool = MagicMock()
+        pool.acquire.return_value = AcquireContext()
         create_pool.return_value = pool
         with patch.dict("os.environ", {"DATABASE_URL": "postgresql://test"}):
             with TestClient(app) as client:
