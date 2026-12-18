@@ -73,5 +73,7 @@ Koşulları doğrulanmayan servisler etkinleştirilmez. AFAD adapter'ı kaynak a
 - HDF4 okuma bağımlılığı isteğe bağlıdır: `pip install -e "data-sources/modis[hdf4]"`.
 - Modül dosyanın gerçekten mevcut olmasını, SDS'in üç boyutlu olmasını, ilk boyutun 6 olmasını ve piksel değerlerinin byte aralığında kalmasını doğrular.
 - Çıktı açıkça `georeferenced: false` ve `alignment_status: not-aligned` olarak işaretlenir. Bunun nedeni MOD35_L2 Cloud_Mask'ın 1 km, Latitude/Longitude SDS'lerinin ise 5 km çözünürlükte olmasıdır. Geolocation/interpolation ve ortak harita grid'ine dönüştürme henüz bu adaptörde yapılmaz.
+- `read_geolocation_5km` artık aynı HDF4 dosyasındaki `Latitude` ve `Longitude` SDS'lerini ayrı bir 5-km grid olarak okur; iki dizinin boyutlarını ve koordinat aralıklarını doğrular. Çıktı `aligned_to_cloud_mask: false` olarak kalır; 1-km Cloud_Mask piksellerine koordinat yayma, enterpolasyon veya yeniden projeksiyon yapmaz.
+- NASA ürün dokümanına göre 35_L2 coğrafi koordinatları 5-km çözünürlüktedir ve her 5×5 km alanın merkez 1-km giriş pikselinden türetilir. Bu nedenle bu aşamada doğru yaklaşım koordinatları kendi grid'inde tutmak ve henüz GIBS/RGB ile piksel eşleştirmesi iddia etmemektir. Kaynak: https://atmosphere-imager.gsfc.nasa.gov/products/cloud-mask/grids-mapping
 - NASA ürün formatı: https://atmosphere-imager.gsfc.nasa.gov/products/cloud-mask/format-content
 - HDF-EOS dosya yapısı ve SDS tanımları: https://ladsweb.modaps.eosdis.nasa.gov/filespec/MODIS/4/MOD35_L2.CDL.fs
