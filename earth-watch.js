@@ -68,16 +68,7 @@ function exportFilteredCsv(){
  document.body.appendChild(link);link.click();link.remove();URL.revokeObjectURL(url);
 }
 function exportQualityCsv(){
- const labels={complete:'Tam',partial:'Kısmi',invalid:'Geçersiz'};
- const findings={future_observation:'Gelecek zaman damgası',stale_observation:'Eski gözlem',missing_source_record_id:'Kaynak kayıt kimliği eksik',missing_coordinates:'Koordinat eksik',source_quality_not_verified:'Kaynak durumu doğrulanmamış'};
- const quote=value=>'"'+String(value??'').replace(/"/g,'""')+'"';
- const safe=value=>{const text=String(value??'');return /^[\\s\\u0000-\\u001f]*[=+@-]/.test(text)?"'"+text:text};
- const columns=['Tarih (UTC)','Büyüklük','Derinlik (km)','İl','İlçe','Konum','Enlem','Boylam','Kaynak','Kayıt Kimliği','Kalite Durumu','Kalite Bulguları'];
- const rows=currentItems.map(item=>{
-  const value=item.value||{},coordinates=item.geometry?.coordinates||[],quality=qualityByRecordId.get(String(item.source_record_id||''));
-  return [item.observed_at||'',value.magnitude??'',value.depth_km??'',safe(value.province||''),safe(value.district||''),safe(value.location||''),coordinates[1]??'',coordinates[0]??'',safe(item.source_id||'afad-earthquake'),safe(item.source_record_id||item.observation_id||''),labels[quality?.assessment]||'Değerlendirme dışı',(quality?.findings||[]).map(code=>findings[code]||code).join(' · ')];
- });
- const csv='\\uFEFF'+[columns,...rows].map(row=>row.map(quote).join(';')).join('\\r\\n');
+ const csv=ANKA_CSV_EXPORT.buildQualityCsv(currentItems,qualityByRecordId);
  const blob=new Blob([csv],{type:'text/csv;charset=utf-8;'}),url=URL.createObjectURL(blob),link=document.createElement('a');
  link.href=url;link.download='anka-earth-watch-quality-'+new Date().toISOString().slice(0,10)+'.csv';
  document.body.appendChild(link);link.click();link.remove();URL.revokeObjectURL(url);
