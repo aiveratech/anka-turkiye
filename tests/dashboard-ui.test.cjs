@@ -41,3 +41,31 @@ test('satellite comparison reports the exact UTC day gap independent of date ord
     valid: true, daysApart: 3, earlier: 'B'
   });
 });
+
+test('pixel comparison ignores transparent pixels and reports valid coverage', () => {
+  const compare = require('../pixel-compare.js');
+  const a = { width: 2, height: 1, data: new Uint8ClampedArray([10, 10, 10, 255, 200, 200, 200, 0]) };
+  const b = { width: 2, height: 1, data: new Uint8ClampedArray([80, 10, 10, 255, 0, 0, 0, 0]) };
+  const result = compare.compareRgba(a, b, { threshold: 24, minCoverage: 0.5 });
+  assert.equal(result.valid, true);
+  assert.equal(result.validPixels, 1);
+  assert.equal(result.ignoredPixels, 1);
+  assert.equal(result.changedPixels, 1);
+  assert.equal(result.changedPercent, 100);
+});
+
+test('pixel comparison refuses mismatched dimensions and insufficient valid coverage', () => {
+  const compare = require('../pixel-compare.js');
+  const a = { width: 1, height: 1, data: new Uint8ClampedArray([1, 2, 3, 255]) };
+  const b = { width: 2, height: 1, data: new Uint8ClampedArray([1, 2, 3, 255, 1, 2, 3, 255]) };
+  assert.equal(compare.compareRgba(a, b).reason, 'dimension-mismatch');
+  const transparent = { width: 1, height: 1, data: new Uint8ClampedArray([0, 0, 0, 0]) };
+  assert.equal(compare.compareRgba(transparent, transparent).reason, 'insufficient-valid-coverage');
+});
+
+test('pixel comparison validates options and pixel buffer length', () => {
+  const compare = require('../pixel-compare.js');
+  const image = { width: 1, height: 1, data: new Uint8ClampedArray([1, 2, 3, 255]) };
+  assert.equal(compare.compareRgba(image, image, { threshold: -1 }).reason, 'invalid-options');
+  assert.equal(compare.compareRgba({ ...image, data: new Uint8ClampedArray([1, 2]) }, image).reason, 'invalid-pixel-data');
+});
