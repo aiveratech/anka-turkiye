@@ -156,7 +156,7 @@ test('MODIS cloud mask byte decoder follows documented first-byte fields', () =>
 
 test('MODIS clear-pixel policy excludes uncertain and undetermined observations', () => {
   const modis = require('../modis-cloud-mask.js');
-  const pixels = [1, 3, 0, 7].map(value => modis.decodeCloudMaskByte0(value));
+  const pixels = [1, 7, 0, 3].map(value => modis.decodeCloudMaskByte0(value));
   const result = modis.createClearPixelMask(pixels, { acceptedConfidence: ['confident-clear'] });
   assert.equal(result.valid, true);
   assert.deepEqual([...result.mask], [0, 1, 0, 0]);
