@@ -4,6 +4,7 @@
  root.ANKA_QUALITY_PAGINATION=api;
 })(typeof globalThis!=='undefined'?globalThis:this,function(){
  function integer(value,fallback){
+  if(value===null||value===undefined||value==='')return fallback;
   const number=Number(value);
   return Number.isSafeInteger(number)&&number>=0?number:fallback;
  }
@@ -32,6 +33,8 @@
   const total=integer(data.total,0);
   const hasMore=Boolean(data.has_more);
   const candidate=integer(data.next_offset,null);
+  const safePageSize=integer(pageSize,100);
+  if(safePageSize<1)throw new RangeError('pageSize must be a positive integer');
   const nextOffset=hasMore&&candidate!==null&&candidate>offset?candidate:null;
   const qualityEntries=reports.filter(report=>report?.observation?.source_record_id).map(report=>[
    String(report.observation.source_record_id),
@@ -45,7 +48,7 @@
    qualityEntries,
    hasMore,
    nextOffset,
-   pageNumber:Math.floor(offset/integer(pageSize,100))+1
+   pageNumber:Math.floor(offset/safePageSize)+1
   };
  }
  return {buildQuery,normalizePage};
