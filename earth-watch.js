@@ -1,4 +1,4 @@
-const API=(window.ANKA_API_BASE_URL||'').replace(/\/$/,'');const $=id=>document.getElementById(id);let allItems=[];let currentItems=[];let viewer=null;let layer=null;let densityLayer=[];let densityRequestToken=0;let densityEnabled=false;let densityCacheKey=null;let mapClickHandler=null;let mapRenderToken=0;let timelineRequestToken=0;let provinceBoundaryLayer=null;let provinceBoundaryPromise=null;let provinceChoroplethEnabled=true;let provinceRenderToken=0;let modisGeoJsonLayer=null;let modisGeoJsonFeatures=[];
+const API=(window.ANKA_API_BASE_URL||'').replace(/\/$/,'');const $=id=>document.getElementById(id);let allItems=[];let currentItems=[];let viewer=null;let layer=null;let densityLayer=[];let densityRequestToken=0;let densityEnabled=false;let densityCacheKey=null;let mapClickHandler=null;let mapRenderToken=0;let timelineRequestToken=0;let provinceBoundaryLayer=null;let provinceBoundaryPromise=null;let provinceChoroplethEnabled=true;let provinceRenderToken=0;let modisGeoJsonLayer=null;let modisGeoJsonFeatures=[];let modisFilteredFeatures=[];
 const esc=v=>String(v??'—').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const dateOf=v=>new Date(v);const fmt=v=>{const d=dateOf(v);return Number.isNaN(d.getTime())?'Tarih yok':new Intl.DateTimeFormat('tr-TR',{dateStyle:'short',timeStyle:'short',timeZone:'Europe/Istanbul'}).format(d)};
 function renderArchiveCoverage(payload){const data=payload?.data||{};$('archiveCount').textContent=Number.isFinite(Number(data.record_count))?Number(data.record_count).toLocaleString('tr-TR'):'—';$('archiveProvinces').textContent=Number.isFinite(Number(data.province_count))?Number(data.province_count).toLocaleString('tr-TR'):'—';const oldest=data.oldest_observed_at?fmt(data.oldest_observed_at):'En eski kayıt yok';const newest=data.newest_observed_at?fmt(data.newest_observed_at):'En yeni kayıt yok';$('archiveRange').textContent=oldest+' – '+newest;$('archiveNotice').textContent=payload?.notice||'Arşiv kapsamı bilgisi mevcut değil.'}
@@ -227,7 +227,7 @@ async function loadModisGeoJsonFile(file){
 $('modisGeoJsonFile').addEventListener('change',event=>loadModisGeoJsonFile(event.target.files?.[0]));
 $('clearModisGeoJson').addEventListener('click',()=>{
  if(modisGeoJsonLayer&&viewer)viewer.dataSources.remove(modisGeoJsonLayer,true);
- modisGeoJsonLayer=null;modisGeoJsonFeatures=[];$('modisFilterCount').textContent='MODIS katmanı kaldırıldı';$('modisGeoJsonFile').value='';$('modisGeoJsonStatus').textContent='MODIS katmanı kaldırıldı';$('clearModisGeoJson').disabled=true;
+ modisGeoJsonLayer=null;modisGeoJsonFeatures=[];modisFilteredFeatures=[];['modisSummaryTotal','modisSummaryDetermined','modisSummaryClear','modisSummaryCloudy'].forEach(id=>$(id).textContent='—');$('exportModisCsv').disabled=true;$('exportModisGeoJson').disabled=true;$('modisFilterCount').textContent='MODIS katmanı kaldırıldı';$('modisGeoJsonFile').value='';$('modisGeoJsonStatus').textContent='MODIS katmanı kaldırıldı';$('clearModisGeoJson').disabled=true;
 });
 
 function applyModisFilters(){
@@ -245,9 +245,31 @@ function applyModisFilters(){
   entity.show=keep.has(row+':'+column);
  });
  $('modisFilterCount').textContent=result.matched.toLocaleString('tr-TR')+' / '+result.total.toLocaleString('tr-TR')+' nokta gösteriliyor';
+ modisFilteredFeatures=result.features;
+ const summary=ANKA_MODIS_FILTER.summarizeFeatures(modisFilteredFeatures,ANKA_MODIS_CLOUD_MASK.decodeCloudMaskByte0);
+ $('modisSummaryTotal').textContent=summary.total.toLocaleString('tr-TR');
+ $('modisSummaryDetermined').textContent=summary.determined.toLocaleString('tr-TR');
+ $('modisSummaryClear').textContent=(summary.confidence['probably-clear']+summary.confidence['confident-clear']).toLocaleString('tr-TR');
+ $('modisSummaryCloudy').textContent=(summary.confidence['probably-cloudy']+summary.confidence['confident-cloudy']).toLocaleString('tr-TR');
+ $('exportModisCsv').disabled=!summary.total;$('exportModisGeoJson').disabled=!summary.total;
  viewer.scene.requestRender();
 }
 ['modisConfidence','modisDayNight','modisSurface','modisMinLat','modisMaxLat','modisMinLon','modisMaxLon'].forEach(id=>$(id).addEventListener('input',applyModisFilters));
+
+function downloadModisFile(content,type,filename){
+ const blob=new Blob([content],{type}),url=URL.createObjectURL(blob),link=document.createElement('a');
+ link.href=url;link.download=filename;document.body.appendChild(link);link.click();link.remove();URL.revokeObjectURL(url);
+}
+$('exportModisCsv').addEventListener('click',()=>{
+ if(!modisFilteredFeatures.length)return;
+ const csv=ANKA_MODIS_FILTER.exportCsv(modisFilteredFeatures,ANKA_MODIS_CLOUD_MASK.decodeCloudMaskByte0);
+ downloadModisFile(csv,'text/csv;charset=utf-8;','anka-modis-filtered.csv');
+});
+$('exportModisGeoJson').addEventListener('click',()=>{
+ if(!modisFilteredFeatures.length)return;
+ const geojson=ANKA_MODIS_FILTER.exportGeoJson(modisFilteredFeatures,{source:'uploaded-local-geojson',filter_count:modisFilteredFeatures.length});
+ downloadModisFile(JSON.stringify(geojson,null,2),'application/geo+json;charset=utf-8;','anka-modis-filtered.geojson');
+});
 $('resetModisFilters').addEventListener('click',()=>{
  $('modisConfidence').value='all';$('modisDayNight').value='all';$('modisSurface').value='all';
  ['modisMinLat','modisMaxLat','modisMinLon','modisMaxLon'].forEach(id=>$(id).value='');
