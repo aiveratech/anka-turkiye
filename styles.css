@@ -11,3 +11,7 @@
 
 #globeMode{border:1px solid #b9e5eb;border-radius:7px;background:#eaf8fa;color:#087f98;padding:7px 10px;font:700 9px Inter;cursor:pointer}
 #globeMode[aria-pressed=true]{background:#087f98;color:#fff;border-color:#087f98}
+
+#satelliteMode{border:1px solid #b9e5eb;border-radius:7px;background:#eaf8fa;color:#087f98;padding:7px 10px;font:700 9px Inter;cursor:pointer}
+#satelliteMode[aria-pressed=true]{background:#087f98;color:#fff;border-color:#087f98}
+@media(max-width:560px){.filters{gap:5px}.filters button{font-size:8px;padding:6px 7px}}
