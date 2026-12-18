@@ -59,11 +59,31 @@
      Math.abs(metaA.resolutionY-metaB.resolutionY)>1e-9)return {valid:false,reason:'resolution-mismatch'};
   return {valid:true,dateA:metaA.date,dateB:metaB.date,crs:metaA.crs,width:metaA.width,height:metaA.height,bbox:metaA.bbox.slice(),resolutionX:metaA.resolutionX,resolutionY:metaA.resolutionY};
  }
+ function combineQualityMasks(maskA,maskB,pixelCount){
+  if(!Number.isInteger(pixelCount)||pixelCount<=0)return {valid:false,reason:'invalid-pixel-count'};
+  if((maskA&&maskA.length!==pixelCount)||(maskB&&maskB.length!==pixelCount))return {valid:false,reason:'invalid-mask-data'};
+  if(!maskA&&!maskB)return {valid:false,reason:'missing-quality-mask'};
+  const combined=new Uint8Array(pixelCount);
+  let excludedPixels=0;
+  for(let i=0;i<pixelCount;i++){
+   const valid=(!maskA||maskA[i]!==0)&&(!maskB||maskB[i]!==0);
+   combined[i]=valid?1:0;
+   if(!valid)excludedPixels++;
+  }
+  return {valid:true,mask:combined,pixelCount,excludedPixels,coverage:(pixelCount-excludedPixels)/pixelCount};
+ }
+ function createQualityMaskDescriptor(source,kind,metadata={}){
+  const allowedKinds=['no-data','cloud-shadow','external-quality'];
+  if(!allowedKinds.includes(kind))return {valid:false,reason:'unsupported-mask-kind'};
+  if(typeof source!=='string'||!source.trim())return {valid:false,reason:'missing-mask-source'};
+  if(kind==='no-data'&&metadata.claimsCloudDetection===true)return {valid:false,reason:'no-data-is-not-cloud-mask'};
+  return {valid:true,source:source.trim(),kind,claimsCloudDetection:kind==='cloud-shadow',date:metadata.date||null,crs:metadata.crs||null,description:kind==='no-data'?'Eksik/verisiz pikselleri dışlar; bulut tespiti yapmaz.':kind==='cloud-shadow'?'Haricî bulut/gölge kalite ürününden türetilmiş maske.':'Haricî kalite kaynağından türetilmiş maske.'};
+ }
  function compareRasterPair(rasterA,rasterB,options={}){
   const metadata=validateRasterPair(rasterA?.metadata,rasterB?.metadata);
   if(!metadata.valid)return metadata;
   const pixels=compareRgba(rasterA.image,rasterB.image,options);
   return pixels.valid?{...metadata,...pixels}:{...pixels,metadata};
  }
- return {compareRgba,validateRasterPair,compareRasterPair};
+ return {compareRgba,validateRasterPair,compareRasterPair,combineQualityMasks,createQualityMaskDescriptor};
 });
