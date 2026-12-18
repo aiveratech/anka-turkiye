@@ -27,3 +27,11 @@ Koşulları doğrulanmayan servisler etkinleştirilmez. AFAD adapter'ı kaynak a
 - Seçim aralığı ürünün başlangıç tarihi olan 2000-02-24 ile arayüzün varsayılan son tarih sınırı (UTC bugün - 2 gün) arasındadır.
 - İstek GIBS WMTS zaman boyutunu URL yolunda tarih ile kullanır. Seçilen her tarihte veri bulunacağı garanti edilmez; boş/eksik karo, o tarihte ürün verisinin bulunmaması veya servis erişim sorunu anlamına gelebilir.
 - Zaman boyutu ve tarih biçimi NASA GIBS Access Basics belgesine göre uygulanır: https://nasa-gibs.github.io/gibs-api-docs/access-basics/
+
+
+### Yan yana tarih karşılaştırması
+
+- Ana panelde iki tarih, iki ayrı Cesium görüntü panelinde yan yana açılır.
+- Sol panelin kamera hareketi sağ panele eşzamanlı aktarılır; karşılaştırma aynı coğrafi alanı ve ölçeği takip edecek şekilde tasarlanmıştır.
+- Her panelin tarihi bağımsız değiştirilebilir. Görüntüler NASA GIBS MODIS Terra True Color katmanından alınır.
+- Günlük görüntü bulunabilirliği garanti edilmez. Bu görünüm görsel karşılaştırma aracıdır; otomatik değişim tespiti, sınıflandırma veya afet hasar değerlendirmesi yapmaz.
