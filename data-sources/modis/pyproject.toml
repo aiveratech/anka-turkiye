@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "anka-modis-source"
 version = "0.1.0"
-description = "MODIS MOD35_L2 HDF4 cloud mask reader for ANKA"
+description = "MODIS MOD35_L2 HDF4 reader and NASA LAADS acquisition client for ANKA"
 requires-python = ">=3.11"
 dependencies = []
 
@@ -13,4 +13,4 @@ dependencies = []
 hdf4 = ["pyhdf>=0.11"]
 
 [tool.setuptools]
-py-modules = ["modis_hdf4"]
+py-modules = ["modis_hdf4", "laads_client"]
