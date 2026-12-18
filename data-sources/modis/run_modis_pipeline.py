@@ -17,7 +17,7 @@ from laads_client import LaadsError, discover_granules, download_granule
 from modis_hdf4 import ModisHdfError, convert_hdf4_to_geojson
 
 
-class PipelineError(RuntimeError):
+MAX_API_FEATURES = 10_000  # Keep in sync with POST /sources/modis/granules/ingest\n\n\nclass PipelineError(RuntimeError):
     """Raised when a single-granule pipeline stage fails."""
 
 
@@ -46,7 +46,7 @@ def post_geojson(api_url: str, geojson_path: str | Path, *, timeout: int = 120) 
     metadata = payload.get("metadata") if isinstance(payload, dict) else None
     if not isinstance(metadata, dict) or not metadata.get("source_sha256"):
         raise PipelineError("Converted GeoJSON is missing source checksum provenance")
-    body = json.dumps(payload, ensure_ascii=False).encode("utf-8")
+    features = payload.get("features")\n    if not isinstance(features, list) or not features:\n        raise PipelineError("Converted GeoJSON has no feature list")\n    if len(features) > MAX_API_FEATURES:\n        raise PipelineError(\n            f"Granule has {len(features)} features; ANKA API currently accepts at most {MAX_API_FEATURES}. " \n            "No upload was attempted; spatially bounded ingestion is required."\n        )\n    body = json.dumps(payload, ensure_ascii=False).encode("utf-8")
     request = Request(
         base + "/sources/modis/granules/ingest",
         data=body,
