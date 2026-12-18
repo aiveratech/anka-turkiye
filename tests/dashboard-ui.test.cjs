@@ -194,7 +194,7 @@ test('Earth Watch exposes MODIS GeoJSON import and layer controls', () => {
     assert.match(earthHtml, new RegExp('id="' + id + '"'));
   }
   assert.match(earthHtml, /accept="[^"]*geojson/);
-  assert.match(earthJs, /GeoJsonDataSource\.load\(parsed/);
+  assert.match(earthJs, /GeoJsonDataSource\.load\(collection/);
   assert.match(earthJs, /cloud_mask_byte0/);
   assert.match(earthJs, /gibs_aligned===true/);
   assert.match(earthJs, /100000/);
@@ -281,9 +281,10 @@ test('Earth Watch exposes MODIS summary and filtered data exports', () => {
 
 test('Earth Watch displays MODIS acquisition time and granule identity when present', () => {
  const js=fs.readFileSync(path.join(__dirname,'..','earth-watch.js'),'utf8');
- assert.match(js,/parsed\.metadata\?\.acquisition_date/);
- assert.match(js,/parsed\.metadata\?\.granule_id/);
+ assert.match(js,/metadata\.acquisition_date/);
+ assert.match(js,/metadata\.granule_id/);
  assert.match(js,/acquisition_time_utc/);
+ assert.match(js,/inventory\.granules\.forEach/);
 });
 
 
