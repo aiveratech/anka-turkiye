@@ -142,3 +142,16 @@
 .quality-map-legend .partial{background:#e2a13a}
 .quality-map-legend .invalid{background:#d94b57}
 .quality-map-legend .unassessed{background:#28c6d8}
+
+
+/* Selected observation quality detail */
+.detail-quality{margin-top:14px;padding:12px;border:1px solid #dce8ef;border-left:3px solid #159db8;border-radius:8px;background:#f8fbfd}
+.detail-quality-head{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+.detail-quality-head>b{font-size:10px;color:#18334d}
+.quality-state{display:inline-flex;align-items:center;padding:4px 7px;border-radius:20px;font-size:8px;font-weight:800;background:#eaf1f5;color:#526b80}
+.quality-state.complete{background:#e4f5ef;color:#13785e}
+.quality-state.partial{background:#fff3dc;color:#98620e}
+.quality-state.invalid{background:#fde9eb;color:#b33140}
+.detail-quality ul{margin:9px 0;padding-left:17px;color:#526b80;font-size:9px;line-height:1.7}
+.detail-quality p{margin:9px 0;color:#526b80;font-size:9px;line-height:1.5}
+.detail-quality>small{display:block;margin-top:8px;color:#8092a4;font-size:8px;line-height:1.5}
