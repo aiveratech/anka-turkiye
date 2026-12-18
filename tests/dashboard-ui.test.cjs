@@ -285,3 +285,42 @@ test('Earth Watch displays MODIS acquisition time and granule identity when pres
  assert.match(js,/parsed\.metadata\?\.granule_id/);
  assert.match(js,/acquisition_time_utc/);
 });
+
+
+test('MODIS granule inventory sorts acquisition times and counts observations', () => {
+ const filter=require('../modis-observation-filter.js');
+ const features=[
+  {properties:{granule_id:'later',acquisition_date:'2026-12-18',acquisition_time_utc:'10:30'}},
+  {properties:{granule_id:'earlier',acquisition_date:'2026-12-18',acquisition_time_utc:'09:55'}},
+  {properties:{granule_id:'earlier',acquisition_date:'2026-12-18',acquisition_time_utc:'09:55'}},
+  {properties:{granule_id:'unknown'}}
+ ];
+ const result=filter.summarizeGranules(features);
+ assert.equal(result.valid,true);
+ assert.deepEqual(result.granules.map(g=>g.granule_id),['earlier','later','unknown']);
+ assert.equal(result.granules[0].feature_count,2);
+ assert.equal(result.total,4);
+});
+
+test('MODIS granule filter isolates one pass without changing other filters', () => {
+ const filter=require('../modis-observation-filter.js'),modis=require('../modis-cloud-mask.js');
+ const byte=1|(3<<1)|(1<<3)|(1<<4)|(1<<6);
+ const features=[
+  {type:'Feature',geometry:{type:'Point',coordinates:[35,39]},properties:{cloud_mask_byte0:byte,granule_id:'pass-a'}},
+  {type:'Feature',geometry:{type:'Point',coordinates:[36,40]},properties:{cloud_mask_byte0:byte,granule_id:'pass-b'}}
+ ];
+ const result=filter.filterFeatures(features,{granuleId:'pass-b',confidence:'confident-clear'},modis.decodeCloudMaskByte0);
+ assert.equal(result.matched,1);
+ assert.equal(result.features[0].properties.granule_id,'pass-b');
+});
+
+test('Earth Watch supports bounded multi-granule upload and selection', () => {
+ const html=fs.readFileSync(path.join(__dirname,'..','earth-watch.html'),'utf8');
+ const js=fs.readFileSync(path.join(__dirname,'..','earth-watch.js'),'utf8');
+ assert.match(html,/id="modisGeoJsonFile"[^>]*multiple/);
+ for(const id of ['modisGranuleFilter','modisGranuleCount'])assert.match(html,new RegExp('id="'+id+'"'));
+ assert.match(js,/files\.length>10/);
+ assert.match(js,/combined\.length>100000/);
+ assert.match(js,/summarizeGranules/);
+ assert.match(js,/granuleId:\$\('modisGranuleFilter'\)\.value/);
+});
