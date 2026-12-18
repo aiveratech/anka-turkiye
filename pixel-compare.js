@@ -15,9 +15,13 @@
   const expected=imageA.width*imageA.height*4;
   if(!imageA.data||!imageB.data||imageA.data.length!==expected||imageB.data.length!==expected)
    return {valid:false,reason:'invalid-pixel-data'};
-  let validPixels=0,changedPixels=0,totalDifference=0;
-  for(let i=0;i<expected;i+=4){
-   if(imageA.data[i+3]===0||imageB.data[i+3]===0)continue;
+  const maskA=options.maskA,maskB=options.maskB;
+  const pixelCount=imageA.width*imageA.height;
+  if((maskA&&maskA.length!==pixelCount)||(maskB&&maskB.length!==pixelCount))return {valid:false,reason:'invalid-mask-data'};
+  let validPixels=0,changedPixels=0,totalDifference=0,maskedPixels=0,transparentPixels=0;
+  for(let i=0,pixel=0;i<expected;i+=4,pixel++){
+   if(imageA.data[i+3]===0||imageB.data[i+3]===0){transparentPixels++;continue;}
+   if((maskA&&maskA[pixel]===0)||(maskB&&maskB[pixel]===0)){maskedPixels++;continue;}
    const dr=imageA.data[i]-imageB.data[i];
    const dg=imageA.data[i+1]-imageB.data[i+1];
    const db=imageA.data[i+2]-imageB.data[i+2];
@@ -31,7 +35,7 @@
   if(coverage<minCoverage)return {valid:false,reason:'insufficient-valid-coverage',totalPixels,validPixels,coverage};
   return {
    valid:true,width:imageA.width,height:imageA.height,totalPixels,validPixels,
-   ignoredPixels:totalPixels-validPixels,coverage,
+   ignoredPixels:totalPixels-validPixels,maskedPixels,transparentPixels,coverage,
    changedPixels,changedPercent:validPixels?changedPixels/validPixels*100:0,
    meanRgbDifference:validPixels?totalDifference/validPixels:0,
    threshold
