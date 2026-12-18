@@ -8,3 +8,14 @@ Harici veri sağlayıcılarının katalogları, erişim/lisans incelemeleri, ada
 - Resmi servis dokümantasyonu: https://deprem.afad.gov.tr/event-service
 
 Koşulları doğrulanmayan servisler etkinleştirilmez. AFAD adapter'ı kaynak atfını kaydeder; yeniden kullanım/ticari lisans koşullarının ayrıca doğrulanması gerektiğini belirtir.
+
+
+## Harita altlığı: NASA GIBS MODIS Terra
+
+- Katman: `MODIS_Terra_CorrectedReflectance_TrueColor`
+- Servis: NASA Global Imagery Browse Services (GIBS), EPSG:3857 WMTS/XYZ erişimi.
+- Arayüzde kullanılan zaman: UTC tarihinden iki gün önce; servis gecikmesi ve ürün bulunabilirliği nedeniyle en güncel görüntü garantisi verilmez.
+- Çözünürlük/ölçek: GoogleMapsCompatible_Level9; yaklaşık 250 m/piksel ürün seviyesi. Yakınlaştırma sınırı 9'dur.
+- Atıf: "Imagery provided by services from the Global Imagery Browse Services (GIBS), operated by the NASA/GSFC Earth Science Data and Information System (ESDIS) with funding provided by NASA/HQ."
+- Bu katman geniş alanlı günlük gözlem bağlamı sağlar; yüksek çözünürlüklü ticari uydu görüntüsü, anlık görüntü veya afet hasar doğrulaması değildir.
+- Resmî dokümantasyon: https://nasa-gibs.github.io/gibs-api-docs/access-basics/ ve https://nasa-gibs.github.io/gibs-api-docs/access-advanced-topics/
