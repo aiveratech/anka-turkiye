@@ -271,6 +271,34 @@ class ModisHdfReaderTests(unittest.TestCase):
         with self.assertRaisesRegex(ModisHdfError, "date/time"):
             parse_modis_granule_identity("MOD35_L2.A2025362.2560.061.2025362000000.hdf")
 
+
+    def test_normalizes_hdf4_open_failure(self):
+        sd_module = types.ModuleType("pyhdf.SD")
+        def fail_open(path, mode):
+            raise OSError("corrupt HDF4 header")
+        sd_module.SD = fail_open
+        sd_module.SDC = types.SimpleNamespace(READ=1)
+        package = types.ModuleType("pyhdf")
+        package.__path__ = []
+        with patch.dict(sys.modules, {"pyhdf": package, "pyhdf.SD": sd_module}):
+            with self.assertRaisesRegex(ModisHdfError, "Unable to open MODIS HDF4 file"):
+                read_cloud_mask_byte0(self.path)
+
+    def test_closes_hdf4_handle_when_dataset_read_fails(self):
+        class BrokenDataset(FakeDataset):
+            def get(self):
+                raise OSError("truncated SDS")
+        handle = FakeHandle(BrokenDataset())
+        sd_module = types.ModuleType("pyhdf.SD")
+        sd_module.SD = lambda path, mode: handle
+        sd_module.SDC = types.SimpleNamespace(READ=1)
+        package = types.ModuleType("pyhdf")
+        package.__path__ = []
+        with patch.dict(sys.modules, {"pyhdf": package, "pyhdf.SD": sd_module}):
+            with self.assertRaisesRegex(OSError, "truncated SDS"):
+                read_cloud_mask_byte0(self.path)
+        self.assertTrue(handle.closed)
+
     def test_rejects_missing_file(self):
         with self.assertRaisesRegex(ModisHdfError, "does not exist"):
             read_cloud_mask_byte0(self.path.with_name("missing-modis-file.hdf"))
