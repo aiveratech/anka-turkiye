@@ -28,7 +28,10 @@ def read_cloud_mask_byte0(file_path: str | Path, dataset_name: str = "Cloud_Mask
 
     handle = None
     try:
-        handle = SD(str(path), SDC.READ)
+        try:
+            handle = SD(str(path), SDC.READ)
+        except Exception as exc:
+            raise ModisHdfError("Unable to open MODIS HDF4 file") from exc
         try:
             dataset = handle.select(dataset_name)
         except Exception as exc:
@@ -97,7 +100,10 @@ def read_geolocation_5km(file_path: str | Path) -> dict[str, Any]:
 
     handle = None
     try:
-        handle = SD(str(path), SDC.READ)
+        try:
+            handle = SD(str(path), SDC.READ)
+        except Exception as exc:
+            raise ModisHdfError("Unable to open MODIS HDF4 file") from exc
         arrays = {}
         for name in ("Latitude", "Longitude"):
             try:
