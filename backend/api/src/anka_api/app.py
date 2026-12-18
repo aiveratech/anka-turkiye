@@ -334,28 +334,31 @@ async def ingest_modis_granule(payload: dict, request: Request):
         "terms_url": MODIS_METADATA.terms_url,
     }
     repository = getattr(request.app.state, "repository", None)
-    if repository is not None:
-        await repository.register_source(source)
-
     stored_count = 0
-    for observation in observations:
-        normalized = observation.to_dict()
-        if repository is not None:
-            await repository.insert_observation(normalized)
-        else:
-            _store_memory_observation(normalized)
-        stored_count += 1
-
     if repository is not None:
-        saved_manifest = await repository.upsert_source_granule(manifest)
+        try:
+            stored_count = await repository.ingest_source_granule(source, manifest, [
+                observation.to_dict() for observation in observations
+            ])
+        except ValueError as error:
+            raise HTTPException(status_code=409, detail=str(error)) from error
     else:
-        saved_manifest = {
-            **manifest,
-            "ingested_at": datetime.now(timezone.utc),
-            "updated_at": datetime.now(timezone.utc),
-        }
         with _lock:
-            _source_granules[(manifest["source_id"], granule_id)] = saved_manifest
+            existing_manifest = _source_granules.get((manifest["source_id"], granule_id))
+            if existing_manifest and existing_manifest["source_sha256"] != source_sha256:
+                raise HTTPException(
+                    status_code=409,
+                    detail="granule identity already exists with a different source_sha256",
+                )
+            # Keep the prototype's in-memory write atomic with respect to other requests.
+            _source_granules[(manifest["source_id"], granule_id)] = {
+                **manifest,
+                "ingested_at": existing_manifest.get("ingested_at") if existing_manifest else datetime.now(timezone.utc),
+                "updated_at": datetime.now(timezone.utc),
+            }
+            for observation in observations:
+                _store_memory_observation(observation.to_dict())
+                stored_count += 1
     return {
         "data": {
             "source_id": MODIS_METADATA.source_id,
