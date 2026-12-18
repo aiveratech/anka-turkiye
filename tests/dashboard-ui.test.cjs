@@ -359,7 +359,7 @@ test('MODIS pass comparison excludes observations outside shared bounds and hand
   {geometry:{type:'Point',coordinates:[35,39]},properties:{granule_id:'a',cloud_mask_byte0:clear}},
   {geometry:{type:'Point',coordinates:[35,39]},properties:{granule_id:'b',cloud_mask_byte0:clear}},
   {geometry:{type:'Point',coordinates:[80,39]},properties:{granule_id:'a',cloud_mask_byte0:clear}},
-  {geometry:{type:'Point',coordinates:[35,39]},properties:{granule_id:'b',cloud_mask_byte0:255}},
+  {geometry:{type:'Point',coordinates:[35,39]},properties:{granule_id:'b',cloud_mask_byte0:256}},
   {geometry:{type:'Point',coordinates:[null,39]},properties:{granule_id:'b',cloud_mask_byte0:clear}}
  ];
  const result=filter.compareGranules(features,'a','b',modis.decodeCloudMaskByte0,{minLatitude:38,maxLatitude:40,minLongitude:34,maxLongitude:36});
