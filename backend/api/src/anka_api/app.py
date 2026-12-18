@@ -16,6 +16,7 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict, Field
 
 from anka_data.models import DataQuality, Observation, SourceMetadata
+from anka_data.adapters import MODIS_METADATA, adapt_modis_geojson
 from anka_data.fusion import FusionError, correlate_observations
 from anka_data.normalize import DataValidationError, normalize_observation
 from anka_api.database import ObservationRepository
@@ -763,6 +764,56 @@ def _stored_observation_to_canonical(item: dict) -> Observation:
         quality=DataQuality(item.get("quality", "unverified")),
         license_ref=item["license_ref"],
     )
+
+
+@app.post("/sources/modis/mod35-l2/ingest", status_code=202)
+async def ingest_modis_geojson(payload: dict, request: Request):
+    """Validate and persist a converted MOD35_L2 GeoJSON granule."""
+    features = payload.get("features") if isinstance(payload, dict) else None
+    if not isinstance(features, list) or not features:
+        raise HTTPException(status_code=422, detail="MODIS GeoJSON must contain a non-empty features array")
+    if len(features) > 5000:
+        raise HTTPException(status_code=413, detail="MODIS granule exceeds the 5000-feature ingestion limit")
+
+    try:
+        observations = adapt_modis_geojson(payload, ingested_at=datetime.now(timezone.utc))
+    except (DataValidationError, ValueError, TypeError, KeyError) as error:
+        raise HTTPException(status_code=422, detail=f"invalid MODIS GeoJSON: {error}") from error
+
+    repository = getattr(request.app.state, "repository", None)
+    if repository is not None:
+        await repository.register_source({
+            "source_id": MODIS_METADATA.source_id,
+            "display_name": MODIS_METADATA.display_name,
+            "license_ref": MODIS_METADATA.license_ref,
+            "attribution": MODIS_METADATA.attribution,
+            "terms_url": MODIS_METADATA.terms_url,
+        })
+
+    stored = []
+    for observation in observations:
+        record = observation.to_dict()
+        if repository is not None:
+            result = await repository.insert_observation(record)
+        else:
+            result = _store_memory_observation(record)
+        stored.append(result)
+
+    granule_id = payload["metadata"]["granule_id"]
+    return {
+        "data": {
+            "source_id": MODIS_METADATA.source_id,
+            "granule_id": granule_id,
+            "received_count": len(features),
+            "stored_count": len(stored),
+            "measurement_type": "satellite.cloud_mask.byte0",
+            "quality": "unverified",
+            "idempotency": "source_id + granule_id + swath_row + swath_column",
+            "grid": "native-modis-5km-swath",
+            "notice": "Raw Cloud_Mask byte values are stored without scientific classification or independent validation.",
+        },
+        "request_id": request.state.request_id,
+    }
 
 
 @app.get("/observations/fusion")
