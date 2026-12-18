@@ -34,3 +34,11 @@
 .compare-pane .cesium-viewer,.compare-pane .cesium-widget,.compare-pane canvas{width:100%;height:100%}
 .compare-pane .cesium-viewer-toolbar,.compare-pane .cesium-viewer-bottom{display:none}
 @media(max-width:560px){.comparison-controls{padding-left:10px}.compare-pane label{top:7px;left:6px;font-size:8px}.compare-pane input{top:30px;left:6px;right:auto;max-width:calc(100% - 12px);font-size:8px}.imagery-compare{grid-template-columns:1fr 1fr}}
+
+
+/* Coğrafi odak alanı seçimi */
+.comparison-controls{flex-wrap:wrap}
+.region-focus-label{font-size:8px;color:#71849a;white-space:nowrap}
+.comparison-controls select{max-width:180px;border:1px solid #dce8ef;border-radius:7px;padding:7px 8px;color:#456178;background:#fff;font:9px Inter}
+#applyRegionFocus{border:1px solid #b9e5eb;border-radius:7px;background:#eaf8fa;color:#087f98;padding:7px 9px;font:700 9px Inter;cursor:pointer}
+@media(max-width:560px){.comparison-controls select{max-width:145px;font-size:8px}.comparison-controls{gap:6px}}
