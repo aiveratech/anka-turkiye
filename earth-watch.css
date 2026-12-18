@@ -95,3 +95,13 @@
 .modis-granule-control{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:0 15px 10px;font-size:9px;color:#71849a;font-weight:700}
 .modis-granule-control select{min-width:190px;max-width:100%;border:1px solid #dce6ee;border-radius:6px;padding:7px;color:#29445e;background:#fff;font:9px Inter}
 #modisGranuleCount{color:#087f98}
+
+/* MODIS aggregate pass comparison */
+.modis-comparison{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:0 15px 12px;padding:10px;border:1px solid #dce8ef;border-radius:8px;background:#f8fbfd}
+.modis-comparison>strong{font-size:8px;letter-spacing:.7px;color:#159db8;width:100%}
+.modis-comparison label{display:flex;flex-direction:column;gap:4px;font-size:8px;font-weight:700;color:#71849a}
+.modis-comparison select{min-width:150px;max-width:100%;border:1px solid #dce6ee;border-radius:6px;padding:6px;color:#29445e;background:#fff;font:9px Inter}
+.modis-comparison button{border:1px solid #b9e5eb;border-radius:7px;background:#eaf8fa;color:#087f98;padding:7px 9px;font:700 9px Inter;cursor:pointer}
+.modis-comparison button:disabled{opacity:.45;cursor:not-allowed}
+.modis-comparison p,.modis-comparison small{width:100%;margin:0;font-size:9px;line-height:1.5;color:#526b80}
+.modis-comparison small{color:#8092a4}
