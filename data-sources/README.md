@@ -50,3 +50,12 @@ Koşulları doğrulanmayan servisler etkinleştirilmez. AFAD adapter'ı kaynak a
 - NASA GIBS belgelerinde `MODIS_Terra_Data_No_Data` maskesinin kullanım örneği vardır. Bu katman bulut maskesi değildir. NASA'nın MOD35_L2 ürünü ayrı bir Level-2 bulut maskesi ürünüdür; GIBS WMTS'de aynı adlı doğrudan görüntüleme katmanı olduğu bu sürümde doğrulanmamıştır.
 - Mevcut kod maske kaynağından otomatik raster indirme, yeniden projeksiyon, piksel hizalama veya MOD35_L2 HDF çözümleme yapmaz. Birleştirme fonksiyonu yalnızca önceden aynı grid'e hizalanmış binary maskeler üzerinde çalışır.
 - Kaynaklar: https://nasa-gibs.github.io/gibs-api-docs/python-usage/ ; https://modarch.gsfc.nasa.gov/data/dataprod/mod35.php ; https://nasa-gibs.github.io/gibs-api-docs/access-basics/
+
+### MODIS Terra Cloud Mask (MOD35_L2) — doğrulanmış ürün bilgisi ve ilk ayrıştırıcı
+
+- NASA MOD35_L2, Terra MODIS Level-2 bulut maskesi ürünüdür; 1 km ve nadir noktasında 250 m maskeler, kalite bilgileri ve gölge göstergesi içerir. Ürün HDF-EOS biçimindedir. Kaynak: https://modis.gsfc.nasa.gov/data/dataprod/mod35.php
+- `Cloud_Mask` SDS ilk baytında bit 0 belirlenme bayrağı, bit 1–2 görüş alanı bulut güveni, bit 3 gündüz/gece, bit 4 sunglint, bit 5 kar/buz arka planı, bit 6–7 kara/su sınıfı bulunur. Kaynak: https://atmosphere-imager.gsfc.nasa.gov/products/cloud-mask/format-content
+- `modis-cloud-mask.js` bu ilk baytın alanlarını çözümler ve önceden ayrıştırılmış piksellerden seçilen güven düzeyine göre binary açık-piksel maskesi oluşturur.
+- Bu modül HDF-EOS dosyası indirme/okuma, `Cloud_Mask` SDS çıkarma, swath geolocation, yeniden projeksiyon veya GIBS görüntüleriyle piksel hizalama yapmaz. Ayrıca `Quality_Assurance` SDS içindeki 10 baytlık QA bit alanlarını henüz çözümlemez.
+- MODIS bulut maskesinin kendi çözünürlüğü ve swath geometrisi, GIBS True Color karo grid'i ile doğrudan aynı değildir. Yeniden örnekleme/ortak grid kurulmadan maskeyi RGB piksellerine uygulamak geçerli kabul edilmez.
+- QA bit alanları için Collection 6.1 QA Plan esas alınmalıdır: https://modis-images.gsfc.nasa.gov/_docs/QA_Plan_C61_Master_2017_03_15.pdf
