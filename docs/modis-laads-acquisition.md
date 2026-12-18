@@ -107,3 +107,11 @@ The LAADS discovery request still uses a broad Turkey-region bounding box (W25�
 - Mevcut Türkiye ADM0 metaverisi kaynak sınırını 2021 yılı olarak tanımlar ve Creative Commons Attribution-ShareAlike 2.0 lisansını bildirir. Yeniden dağıtım/ürün kullanımı öncesinde bu lisans ve kaynak atfı koşulları ayrıca incelenmelidir.
 - Kaynak API'si ve geometri sağlayıcısı erişilemezse otomatik ingest yapılmaz. Bu katman idari sınır içinde kalma filtresidir; bilimsel bulut sınıflandırması veya afet tespiti değildir.
 - Kaynak dokümantasyonu: https://www.geoboundaries.org/api
+
+
+### Türkiye sınır önbelleği bütünlük ve güncellik kontrolü
+
+- geoBoundaries ADM0 geometrisi yerel önbellekte SHA-256 özetiyle saklanır; her kullanımda içerik özeti yeniden hesaplanır.
+- Önbellek zaman damgası UTC saat dilimi içermelidir ve önbellek yaşı en fazla 30 gündür. Hash uyuşmazlığı, bozuk JSON veya süresi geçmiş kayıt önbelleği geçersiz kılar ve güncel kaynak metaverisi/geometrisi yeniden istenir.
+- Yenileme başarısız olursa pipeline eski/geçersiz geometriyle devam etmez; ingest durdurulur.
+- SHA-256 burada önbellek bütünlüğünü ve dosyanın değişmediğini kontrol eder; geoBoundaries tarafından imzalanmış bir dijital imza veya sınırın hukuki doğruluğuna dair garanti değildir.
