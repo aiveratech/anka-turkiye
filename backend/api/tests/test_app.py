@@ -132,6 +132,15 @@ class ApiApplicationTests(unittest.TestCase):
         self.assertEqual(observation["source_record_id"], data["granule_id"] + ":0:0")
         self.assertEqual(observation["value"]["cloud_mask_byte0"], 127)
 
+
+    def test_modis_ingestion_requires_checksum_before_storing_observations(self):
+        payload = self.modis_geojson()
+        payload["metadata"].pop("source_sha256")
+        response = self.client.post("/sources/modis/granules/ingest", json=payload)
+        self.assertEqual(response.status_code, 422)
+        listing = self.client.get("/observations?source_id=nasa-modis-mod35-l2")
+        self.assertEqual(listing.json()["count"], 0)
+
     def test_modis_granule_ingestion_rejects_wrong_product(self):
         payload = self.modis_geojson()
         payload["metadata"]["product"] = "MOD06_L2"
