@@ -6,7 +6,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from modis_hdf4 import ModisHdfError, read_cloud_mask_byte0, read_geolocation_5km, sample_cloud_mask_centers
+from modis_hdf4 import ModisHdfError, read_cloud_mask_byte0, read_geolocation_5km, sample_cloud_mask_centers, build_geolocation_geojson
 
 
 class FakeDataset:
@@ -135,6 +135,24 @@ class ModisHdfReaderTests(unittest.TestCase):
             sample_cloud_mask_centers([[0] * 5 for _ in range(4)], 1, 1)
         with self.assertRaisesRegex(ModisHdfError, "trailing-pixel"):
             sample_cloud_mask_centers([[0] * 10 for _ in range(5)], 1, 1)
+
+
+    def test_builds_geojson_in_longitude_latitude_order(self):
+        result = build_geolocation_geojson(
+            [[12, 34]], [[40.5, 41.5]], [[29.5, 30.5]], "granule.hdf"
+        )
+        self.assertEqual(result["type"], "FeatureCollection")
+        self.assertEqual(result["features"][0]["geometry"]["coordinates"], [29.5, 40.5])
+        self.assertEqual(result["features"][1]["geometry"]["coordinates"], [30.5, 41.5])
+        self.assertEqual(result["features"][0]["properties"]["cloud_mask_byte0"], 12)
+        self.assertFalse(result["metadata"]["gibs_aligned"])
+        self.assertEqual(result["metadata"]["feature_count"], 2)
+
+    def test_geojson_rejects_grid_shape_mismatch_and_bad_coordinates(self):
+        with self.assertRaisesRegex(ModisHdfError, "dimensions must match"):
+            build_geolocation_geojson([[1, 2]], [[40.0]], [[30.0, 31.0]])
+        with self.assertRaisesRegex(ModisHdfError, "WGS84"):
+            build_geolocation_geojson([[1]], [[95.0]], [[30.0]])
 
     def test_rejects_missing_file(self):
         with self.assertRaisesRegex(ModisHdfError, "does not exist"):
