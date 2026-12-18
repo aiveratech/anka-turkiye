@@ -27,6 +27,71 @@ if(applyImageryDateButton){applyImageryDateButton.addEventListener('click',()=>{
  mapViewer.scene.requestRender();
  toast('Uydu görüntüsü tarihi güncellendi.');
 })}
+const compareModeButton=document.getElementById('compareMode');
+const comparePanel=document.getElementById('imageryCompare');
+const compareStatus=document.getElementById('compareStatus');
+const compareDateA=document.getElementById('compareDateA');
+const compareDateB=document.getElementById('compareDateB');
+let compareViewerA=null,compareViewerB=null,compareLayerA=null,compareLayerB=null,compareSyncing=false;
+function setCompareDate(viewer,currentLayer,dateText){
+ const next=makeCompareLayer(viewer,dateText);
+ next.show=true;
+ if(currentLayer)viewer.imageryLayers.remove(currentLayer,true);
+ return next;
+}
+function makeCompareLayer(viewer,dateText){
+ const provider=new Cesium.UrlTemplateImageryProvider({url:'https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/MODIS_Terra_CorrectedReflectance_TrueColor/default/'+dateText+'/GoogleMapsCompatible_Level9/{z}/{y}/{x}.jpg',credit:'NASA EOSDIS GIBS · MODIS Terra · '+dateText,maximumLevel:9});
+ return viewer.imageryLayers.addImageryProvider(provider);
+}
+function copyMainCameraToCompare(){
+ if(!mapViewer||!compareViewerA||!compareViewerB||compareSyncing)return;
+ compareSyncing=true;
+ const camera=mapViewer.camera;
+ const destination=camera.positionWC;
+ const orientation={direction:camera.directionWC,up:camera.upWC};
+ compareViewerA.camera.setView({destination,orientation});
+ compareViewerB.camera.setView({destination,orientation});
+ compareSyncing=false;
+}
+function createCompareViewer(containerId,dateText){
+ const viewer=new Cesium.Viewer(containerId,{animation:false,timeline:false,baseLayerPicker:false,geocoder:false,homeButton:false,sceneModePicker:false,navigationHelpButton:false,fullscreenButton:false,infoBox:false,selectionIndicator:false,shouldAnimate:false,requestRenderMode:true,imageryProvider:false,terrainProvider:new Cesium.EllipsoidTerrainProvider()});
+ viewer.imageryLayers.removeAll(true);
+ const layer=makeCompareLayer(viewer,dateText);
+ viewer.scene.mode=Cesium.SceneMode.SCENE2D;
+ viewer.scene.screenSpaceCameraController.enableRotate=false;
+ viewer.scene.screenSpaceCameraController.enableTilt=false;
+ viewer.camera.setView({destination:Cesium.Rectangle.fromDegrees(25.5,35.5,45.2,42.5)});
+ return {viewer,layer};
+}
+function toggleCompareMode(enabled){
+ if(!comparePanel||!mapViewer)return;
+ comparePanel.hidden=!enabled;
+ document.getElementById('cesiumContainer').style.visibility=enabled?'hidden':'visible';
+ if(compareModeButton){compareModeButton.setAttribute('aria-pressed',String(enabled));compareModeButton.textContent=enabled?'Karşılaştırmayı kapat':'Tarihleri karşılaştır'}
+ if(enabled){
+  if(!satelliteEnabled){satelliteEnabled=true;satelliteLayer.show=true;streetLayer.show=false;if(satelliteModeButton){satelliteModeButton.textContent='Standart Harita';satelliteModeButton.setAttribute('aria-pressed','true')}}
+  const previous=new Date(activeImageryDate+'T00:00:00Z');previous.setUTCDate(previous.getUTCDate()-1);
+  const previousText=previous.toISOString().slice(0,10);
+  compareDateA.value=previousText;compareDateB.value=activeImageryDate;
+  compareDateA.min=earliestImageryDate;compareDateB.min=earliestImageryDate;compareDateA.max=imageryDateText;compareDateB.max=imageryDateText;
+  if(!compareViewerA){const a=createCompareViewer('compareMapA',previousText);compareViewerA=a.viewer;compareLayerA=a.layer;const b=createCompareViewer('compareMapB',activeImageryDate);compareViewerB=b.viewer;compareLayerB=b.layer;mapViewer.camera.changed.addEventListener(copyMainCameraToCompare)}
+  else{compareLayerA=setCompareDate(compareViewerA,compareLayerA,previousText);compareLayerB=setCompareDate(compareViewerB,compareLayerB,activeImageryDate)}
+  copyMainCameraToCompare();
+  if(compareStatus)compareStatus.textContent='Harita hareketini ana haritadan yönetin';
+ }else{
+  if(compareStatus)compareStatus.textContent='Karşılaştırma kapalı';
+ }
+ mapViewer.scene.requestRender();
+}
+if(compareModeButton)compareModeButton.addEventListener('click',()=>toggleCompareMode(comparePanel.hidden));
+function updateCompareDate(input,which){
+ const dateText=input.value;
+ if(!dateText||dateText<earliestImageryDate||dateText>imageryDateText){toast('Karşılaştırma tarihi geçerli aralıkta değil.');return}
+ if(which==='A'&&compareViewerA)compareLayerA=setCompareDate(compareViewerA,compareLayerA,dateText);
+ if(which==='B'&&compareViewerB)compareLayerB=setCompareDate(compareViewerB,compareLayerB,dateText);
+}
+if(compareDateA)compareDateA.addEventListener('change',()=>updateCompareDate(compareDateA,'A'));
+if(compareDateB)compareDateB.addEventListener('change',()=>updateCompareDate(compareDateB,'B'));
 if(satelliteModeButton){satelliteModeButton.addEventListener('click',()=>{if(!mapViewer||!satelliteLayer||!streetLayer)return;satelliteEnabled=!satelliteEnabled;satelliteLayer.show=satelliteEnabled;streetLayer.show=!satelliteEnabled;satelliteModeButton.textContent=satelliteEnabled?'Standart Harita':'Uydu';satelliteModeButton.setAttribute('aria-pressed',String(satelliteEnabled));if(mapAttribution)mapAttribution.textContent=satelliteEnabled?'NASA EOSDIS GIBS · MODIS Terra · '+activeImageryDate+' · OSM / AFAD katmanları':'© OpenStreetMap contributors · AFAD / ANKA API';mapViewer.scene.requestRender()})}mapViewer.scene.mode=Cesium.SceneMode.SCENE2D;mapViewer.scene.screenSpaceCameraController.enableRotate=false;mapViewer.scene.screenSpaceCameraController.enableTilt=false;if(globeModeButton){globeModeButton.addEventListener('click',()=>{if(!mapViewer)return;is3DView=!is3DView;if(is3DView){mapViewer.scene.morphTo3D(.8);mapViewer.scene.screenSpaceCameraController.enableRotate=true;mapViewer.scene.screenSpaceCameraController.enableTilt=true;globeModeButton.textContent='2D Harita';globeModeButton.setAttribute('aria-pressed','true')}else{mapViewer.scene.morphTo2D(.8);mapViewer.scene.screenSpaceCameraController.enableRotate=false;mapViewer.scene.screenSpaceCameraController.enableTilt=false;globeModeButton.textContent='3D Küre';globeModeButton.setAttribute('aria-pressed','false')}mapViewer.scene.requestRender()})}mapViewer.camera.setView({destination:Cesium.Rectangle.fromDegrees(25.5,35.5,45.2,42.5)});mapViewer.scene.requestRender();selectBoundary('ADM1')}catch(error){console.error('ANKA map init:',error);showMapError()}document.querySelectorAll('[data-boundary]').forEach(button=>button.addEventListener('click',()=>selectBoundary(button.dataset.boundary)));document.getElementById('plus').onclick=()=>{if(mapViewer)mapViewer.camera.zoomIn(mapViewer.camera.positionCartographic.height*.25)};document.getElementById('minus').onclick=()=>{if(mapViewer)mapViewer.camera.zoomOut(mapViewer.camera.positionCartographic.height*.33)};document.getElementById('reset').onclick=()=>{if(mapViewer){mapViewer.camera.flyTo({destination:Cesium.Rectangle.fromDegrees(25.5,35.5,45.2,42.5),duration:.6});toast('Türkiye görünümüne dönüldü.')}};
 /* ANKA API-backed earthquake layer. Set window.ANKA_API_BASE_URL when API is hosted separately. */
 const API_BASE_URL=(window.ANKA_API_BASE_URL||'').replace(/\/$/,'');
