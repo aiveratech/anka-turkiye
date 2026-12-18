@@ -35,3 +35,10 @@ Koşulları doğrulanmayan servisler etkinleştirilmez. AFAD adapter'ı kaynak a
 - Sol panelin kamera hareketi sağ panele eşzamanlı aktarılır; karşılaştırma aynı coğrafi alanı ve ölçeği takip edecek şekilde tasarlanmıştır.
 - Her panelin tarihi bağımsız değiştirilebilir. Görüntüler NASA GIBS MODIS Terra True Color katmanından alınır.
 - Günlük görüntü bulunabilirliği garanti edilmez. Bu görünüm görsel karşılaştırma aracıdır; otomatik değişim tespiti, sınıflandırma veya afet hasar değerlendirmesi yapmaz.
+
+
+### Coğrafi odak alanları
+
+- Görüntü karşılaştırma araç çubuğu Türkiye geneli, yedi coğrafi bölge ve Sivas, İstanbul, İzmir, Hatay çevresi için hazır harita görünümü sunar.
+- Bu alanlar yaklaşık görüntüleme dikdörtgenleridir; resmî il/bölge sınır poligonları veya idari alan istatistiği değildir.
+- Odak seçimi iki tarih paneline aynı kamera alanını uygular. Bu işlem görüntü piksellerinden otomatik değişim, hasar veya risk sonucu üretmez.
