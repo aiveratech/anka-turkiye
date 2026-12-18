@@ -235,12 +235,18 @@ def build_geolocation_geojson(
     features = []
     for row in range(rows):
         for column in range(columns):
-            mask_value = int(sampled_byte0[row][column])
-            lat = float(latitude[row][column])
-            lon = float(longitude[row][column])
+            raw_mask_value = sampled_byte0[row][column]
+            if isinstance(raw_mask_value, bool) or not isinstance(raw_mask_value, int):
+                raise ModisHdfError("Cloud_Mask values must be integers")
+            mask_value = raw_mask_value
+            try:
+                lat = float(latitude[row][column])
+                lon = float(longitude[row][column])
+            except (TypeError, ValueError) as exc:
+                raise ModisHdfError("Geolocation coordinates must be numeric") from exc
             if not 0 <= mask_value <= 255:
                 raise ModisHdfError("Cloud_Mask contains a value outside byte range")
-            if not -90 <= lat <= 90 or not -180 <= lon <= 180:
+            if not (-90 <= lat <= 90) or not (-180 <= lon <= 180):
                 raise ModisHdfError("Geolocation coordinate outside valid WGS84 range")
             features.append({
                 "type": "Feature",
