@@ -62,3 +62,68 @@ def read_cloud_mask_byte0(file_path: str | Path, dataset_name: str = "Cloud_Mask
     finally:
         if handle is not None:
             handle.end()
+
+
+def read_geolocation_5km(file_path: str | Path) -> dict[str, Any]:
+    """Read native 5-km Latitude/Longitude SDS arrays without resampling.
+
+    MOD35_L2 stores geolocation at 5-km resolution while Cloud_Mask is 1-km.
+    The returned coordinates therefore describe a separate grid and are not
+    expanded or interpolated to the Cloud_Mask grid.
+    """
+    path = Path(file_path)
+    if not path.is_file():
+        raise ModisHdfError("HDF4 file does not exist")
+    try:
+        from pyhdf.SD import SD, SDC
+    except ImportError as exc:
+        raise ModisHdfError("HDF4 reading requires the optional 'pyhdf' package") from exc
+
+    handle = None
+    try:
+        handle = SD(str(path), SDC.READ)
+        arrays = {}
+        for name in ("Latitude", "Longitude"):
+            try:
+                dataset = handle.select(name)
+                info = dataset.info()
+                dimensions = info[2] if len(info) > 2 else None
+                if not isinstance(dimensions, (tuple, list)) or len(dimensions) != 2:
+                    raise ModisHdfError(f"{name} SDS must be a two-dimensional 5-km grid")
+                values = dataset.get()
+                rows, columns = dimensions
+                grid = []
+                for row in range(rows):
+                    output_row = []
+                    for column in range(columns):
+                        value = float(values[row][column])
+                        limit = 90 if name == "Latitude" else 180
+                        if not (-limit <= value <= limit):
+                            raise ModisHdfError(f"{name} contains a coordinate outside its valid range")
+                        output_row.append(value)
+                    grid.append(output_row)
+                arrays[name] = grid
+                arrays[f"{name}_shape"] = (rows, columns)
+            except ModisHdfError:
+                raise
+            except Exception as exc:
+                raise ModisHdfError(f"Unable to read required {name} SDS") from exc
+
+        if arrays["Latitude_shape"] != arrays["Longitude_shape"]:
+            raise ModisHdfError("Latitude and Longitude SDS dimensions do not match")
+        rows, columns = arrays["Latitude_shape"]
+        return {
+            "valid": True,
+            "latitude": arrays["Latitude"],
+            "longitude": arrays["Longitude"],
+            "rows": rows,
+            "columns": columns,
+            "grid": "native-modis-5km-geolocation",
+            "resolution_km_at_nadir": 5,
+            "aligned_to_cloud_mask": False,
+            "alignment_status": "separate-5km-geolocation-grid",
+            "source_file": path.name,
+        }
+    finally:
+        if handle is not None:
+            handle.end()
