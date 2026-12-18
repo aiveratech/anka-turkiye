@@ -67,7 +67,15 @@ function exportFilteredCsv(){
  link.href=url;link.download='anka-earth-watch-'+new Date().toISOString().slice(0,10)+'.csv';
  document.body.appendChild(link);link.click();link.remove();URL.revokeObjectURL(url);
 }
-function render(){const items=filtered();currentItems=items;$('exportCsv').disabled=!items.length;renderProvinceChoropleth(items);$('total').textContent=items.length;$('mapCount').textContent=items.length+' gözlem';const mags=items.map(x=>Number(x.value.magnitude));$('largest').textContent=mags.length?Math.max(...mags).toFixed(1):'—';const depths=items.map(x=>Number(x.value.depth_km)).filter(Number.isFinite);$('depth').textContent=depths.length?(depths.reduce((a,b)=>a+b,0)/depths.length).toFixed(1)+' km':'—';$('latest').textContent=items.length?fmt(items[0].observed_at):'—';renderDistribution(items);renderProvinces(items);renderProvinceComparison(items);renderProvinceTrend(items);renderTimeline(items);renderEvents(items);renderMap(items);renderDensity()}
+function renderQuality(items){
+ const result=ANKA_CSV_EXPORT.assessRecords(items);
+ $('qualityTotal').textContent=result.total.toLocaleString('tr-TR');
+ $('qualityCoordinates').textContent=result.validCoordinates.toLocaleString('tr-TR')+' / '+result.total.toLocaleString('tr-TR');
+ $('qualityTimestamps').textContent=result.validTimestamps.toLocaleString('tr-TR')+' / '+result.total.toLocaleString('tr-TR');
+ $('qualityIds').textContent=result.identifiedRecords.toLocaleString('tr-TR')+' / '+result.total.toLocaleString('tr-TR');
+ $('qualityNotice').textContent='Biçimsel kontrol: '+result.missingOrInvalidCoordinates+' koordinat, '+result.missingOrInvalidTimestamps+' zaman ve '+result.missingRecordIds+' kayıt kimliği eksik/geçersiz; '+result.unverified+' kayıt doğrulanmamış. Bu kontroller kaynağın doğruluğunu kanıtlamaz.';
+}
+function render(){const items=filtered();currentItems=items;renderQuality(items);$('exportCsv').disabled=!items.length;renderProvinceChoropleth(items);$('total').textContent=items.length;$('mapCount').textContent=items.length+' gözlem';const mags=items.map(x=>Number(x.value.magnitude));$('largest').textContent=mags.length?Math.max(...mags).toFixed(1):'—';const depths=items.map(x=>Number(x.value.depth_km)).filter(Number.isFinite);$('depth').textContent=depths.length?(depths.reduce((a,b)=>a+b,0)/depths.length).toFixed(1)+' km':'—';$('latest').textContent=items.length?fmt(items[0].observed_at):'—';renderDistribution(items);renderProvinces(items);renderProvinceComparison(items);renderProvinceTrend(items);renderTimeline(items);renderEvents(items);renderMap(items);renderDensity()}
 const PROVINCE_GEOJSON_URL='https://raw.githubusercontent.com/theaiagent/turkiye_iller_geojson/31d266493c7093f1be484b181bb91ec4bf0a232b/turkiye_iller.geojson';
 async function renderProvinceChoropleth(items){
  if(!viewer)return;
