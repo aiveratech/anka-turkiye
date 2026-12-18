@@ -19,8 +19,8 @@ byte values.
 ```bash
 python -m pip install -e "data-sources/modis[hdf4]"
 export ANKA_MODIS_TEST_FILE="/absolute/path/to/MOD35_L2.AYYYYDDD.HHMM.061....hdf"
-PYTHONPATH="data-sources/modis" python -m unittest \
-  data-sources.modis.tests.test_real_modis_hdf4 -v
+PYTHONPATH="data-sources/modis" python -m unittest discover \
+  -s data-sources/modis/tests -p "test_real_modis_hdf4.py" -v
 ```
 
 The test is skipped when `ANKA_MODIS_TEST_FILE` is not set, so ordinary CI does
