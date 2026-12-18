@@ -82,7 +82,22 @@ async function loadApiQuality(){
   const findings=new Map();reports.forEach(report=>(report.findings||[]).forEach(item=>findings.set(item.code,(findings.get(item.code)||0)+1)));
   const labels={future_observation:'Gelecek zaman damgası',stale_observation:'Eski gözlem',missing_source_record_id:'Kaynak kayıt kimliği eksik',missing_coordinates:'Koordinat eksik',source_quality_not_verified:'Kaynak durumu doğrulanmamış'};
   const rows=[...findings.entries()].sort((a,b)=>b[1]-a[1]);
-  $('apiQualityFindings').innerHTML=rows.length?'<b>Bulgular</b>'+rows.map(([code,count])=>'<span><i>'+esc(labels[code]||code)+'</i><strong>'+count.toLocaleString('tr-TR')+'</strong></span>').join(''):'Bu sorguda bulgu bildirilmedi.';
+  const summary=rows.length?'<b>Bulgular</b>'+rows.map(([code,count])=>'<span><i>'+esc(labels[code]||code)+'</i><strong>'+count.toLocaleString('tr-TR')+'</strong></span>').join(''):'<b>Toplu bulgu</b><span>Bu sorguda bulgu bildirilmedi.</span>';
+  const affected=reports.map((report,index)=>({report,index,observation:report.observation||{}})).filter(item=>(item.report.findings||[]).length);
+  const records=affected.slice(0,12).map(({report,observation})=>{
+   const id=observation.source_record_id||'Kimlik yok';
+   const issue=(report.findings||[]).map(item=>labels[item.code]||item.code).join(' · ');
+   return '<button type="button" class="quality-record" data-quality-record="'+esc(observation.source_record_id||'')+'"><span><b>'+esc(id)+'</b><small>'+esc(observation.observed_at?fmt(observation.observed_at):'Zaman yok')+' · '+esc(report.assessment)+'</small><small>'+esc(issue)+'</small></span><i>Haritada göster</i></button>';
+  }).join('');
+  $('apiQualityFindings').innerHTML=summary+(records?'<div class="quality-record-list"><b>Bulgu içeren kayıtlar · ilk 12</b>'+records+'</div>':'');
+  $('apiQualityFindings').querySelectorAll('[data-quality-record]').forEach(button=>button.addEventListener('click',()=>{
+   const recordId=button.dataset.qualityRecord;
+   const item=allItems.find(row=>String(row.source_record_id||'')===recordId);
+   if(item)showDetail(item);
+   const entity=layer?.entities.values.find(candidate=>candidate.properties?.recordId?.getValue()===recordId);
+   if(entity&&viewer)viewer.zoomTo(entity);
+   if(!item&&!entity)$('apiQualityNotice').textContent='Kayıt kalite API yanıtında bulundu ancak mevcut harita katmanında yer almıyor; koordinat eksik olabilir.';
+  }));
   $('apiQualityNotice').textContent=(payload.notice||'')+' Kapsam: AFAD deprem kayıtları, en fazla 500 kayıt; dönem seçimi uygulanır.';
  }catch(error){console.warn('ANKA API quality assessment unavailable',error);$('apiQualityTotal').textContent='—';$('apiQualityFindings').textContent='API kalite değerlendirmesi alınamadı.';$('apiQualityNotice').textContent='Kalite API uç noktasına erişilemedi. Yerel biçimsel kontroller ayrı olarak gösterilmeye devam eder.'}
  finally{if(button){button.disabled=false;button.textContent='↻ Yenile'}}
