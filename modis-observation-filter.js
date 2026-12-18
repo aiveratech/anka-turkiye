@@ -14,6 +14,7 @@
    const coords=feature?.geometry?.coordinates,properties=feature?.properties||{};
    const decoded=decoder(Number(properties.cloud_mask_byte0));
    if(!decoded?.valid)return false;
+   if(options.determinedOnly===true&&!decoded.determined)return false;
    if(options.confidence&&options.confidence!=='all'&&decoded.confidence!==options.confidence)return false;
    if(options.dayNight&&options.dayNight!=='all'&&decoded.dayNight!==options.dayNight)return false;
    if(options.surface&&options.surface!=='all'&&decoded.landWater!==options.surface)return false;
