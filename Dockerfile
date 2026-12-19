@@ -6,9 +6,14 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
 
 WORKDIR /app
 
+RUN apt-get update \
+    && apt-get install --no-install-recommends -y postgresql-client \
+    && rm -rf /var/lib/apt/lists/*
+
 COPY engines/data-engine ./engines/data-engine
 COPY data-sources/afad ./data-sources/afad
 COPY backend/api ./backend/api
+COPY database/migrations ./database/migrations
 
 RUN python -m pip install --upgrade pip \
     && python -m pip install ./engines/data-engine ./data-sources/afad ./backend/api \
