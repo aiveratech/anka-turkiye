@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hmac
 import json
 import logging
 import math
@@ -13,7 +14,7 @@ from threading import RLock
 from uuid import uuid4
 
 import asyncpg
-from fastapi import FastAPI, HTTPException, Query, Request
+from fastapi import FastAPI, Header, HTTPException, Query, Request
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -914,10 +915,16 @@ async def list_source_ingestion_runs(
 @app.post("/sources/afad/earthquakes/sync")
 async def sync_afad_earthquakes(
     request: Request,
+    ingestion_token: str | None = Header(default=None, alias="X-ANKA-Ingestion-Token"),
     limit: int = Query(default=100, ge=1, le=1000),
     min_magnitude: float | None = Query(default=None, ge=0, le=10),
 ):
-    """Fetch latest AFAD events and persist a redacted ingestion audit record."""
+    """Fetch latest AFAD events using a configured ingestion token."""
+    expected_token = os.getenv("ANKA_INGESTION_TOKEN")
+    if not expected_token:
+        raise HTTPException(status_code=503, detail="AFAD ingestion token is not configured")
+    if not ingestion_token or not hmac.compare_digest(ingestion_token, expected_token):
+        raise HTTPException(status_code=401, detail="Invalid ingestion credentials")
     run_id = str(uuid4())
     started_at = datetime.now(timezone.utc)
     started_clock = time.perf_counter()
