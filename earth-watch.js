@@ -78,18 +78,18 @@ async function loadApiQuality(offset=qualityPageOffset){
  const token=++qualityRequestToken,button=$('refreshQuality');if(button){button.disabled=true;button.textContent='Yükleniyor…'}
  $('qualityPrevious').disabled=true;$('qualityNext').disabled=true;
  try{
-  const params=new URLSearchParams({source_id:'afad-earthquake',measurement_type:'earthquake',limit:String(qualityPageSize),offset:String(offset),max_age_seconds:'86400',future_tolerance_seconds:'300'});
-  const period=$('period').value;if(period!=='all')params.set('observed_from',new Date(Date.now()-Number(period)*3600000).toISOString());
+  const params=ANKA_QUALITY_PAGINATION.buildQuery({offset,pageSize:qualityPageSize,period:$('period').value});
   const response=await fetch(API+'/observations/quality?'+params.toString(),{headers:{Accept:'application/json'}});
   if(!response.ok)throw Error('quality HTTP '+response.status);
   const payload=await response.json();if(token!==qualityRequestToken)return;
-  const counts=payload.assessment_counts||{},reports=Array.isArray(payload.reports)?payload.reports:[];
-  qualityPageOffset=Number(payload.offset??offset)||0;qualityPageItems=reports.map(report=>report.observation).filter(Boolean);
-  qualityHasMore=Boolean(payload.has_more);qualityNextOffset=Number.isInteger(payload.next_offset)?payload.next_offset:null;
-  qualityByRecordId=new Map(reports.filter(report=>report.observation?.source_record_id).map(report=>[String(report.observation.source_record_id),{assessment:report.assessment,findings:(report.findings||[]).map(item=>item.code)}]));
+  const page=ANKA_QUALITY_PAGINATION.normalizePage(payload,offset,qualityPageSize);
+  const counts=payload.assessment_counts||{},reports=page.reports;
+  qualityPageOffset=page.offset;qualityPageItems=page.items;
+  qualityHasMore=page.hasMore;qualityNextOffset=page.nextOffset;
+  qualityByRecordId=new Map(page.qualityEntries);
   $('exportQualityCsv').disabled=!qualityPageItems.length;
   $('apiQualityTotal').textContent=Number(payload.total||0).toLocaleString('tr-TR');
-  $('apiQualityPage').textContent='Sayfa '+(Math.floor(qualityPageOffset/qualityPageSize)+1)+' · '+qualityPageItems.length.toLocaleString('tr-TR')+' kayıt incelendi';
+  $('apiQualityPage').textContent='Sayfa '+page.pageNumber+' · '+qualityPageItems.length.toLocaleString('tr-TR')+' kayıt incelendi';
   $('qualityPrevious').disabled=qualityPageOffset===0;
   $('qualityNext').disabled=!qualityHasMore||qualityNextOffset===null;
   $('apiQualityComplete').textContent=Number(counts.complete||0).toLocaleString('tr-TR');

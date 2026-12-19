@@ -33,6 +33,10 @@ jobs:
         run: node --test tests/dashboard-ui.test.cjs
       - name: Test Earth Watch CSV export
         run: node --test tests/earth-watch-export.test.cjs
+      - name: Check Earth Watch quality pagination JavaScript syntax
+        run: node --check earth-watch-quality-pagination.js
+      - name: Test Earth Watch quality pagination
+        run: node --test tests/earth-watch-quality-pagination.test.cjs
       - name: Test data engine
         run: python -m unittest discover -s engines/data-engine/tests -v
       - name: Test AFAD adapter
