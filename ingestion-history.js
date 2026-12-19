@@ -17,8 +17,8 @@
    if(!Array.isArray(body.data))throw new Error('Geçersiz işlem geçmişi yanıtı');
    if(!body.data.length){root.innerHTML='<div class="ingestion-empty">Henüz kaydedilmiş AFAD veri toplama işlemi yok.</div>'}
    else root.innerHTML=body.data.map(run=>{
-    const status=run.status==='succeeded'?'Başarılı':run.status==='failed'?'Başarısız':run.status==='running'?'Devam ediyor':'Bilinmiyor';
-    const cls=run.status==='succeeded'?'success':run.status==='failed'?'failed':'running';
+    const status=run.status==='succeeded'?'Başarılı':run.status==='failed'?'Başarısız':run.status==='partial'?'Kısmi başarı':run.status==='running'?'Devam ediyor':'Bilinmiyor';
+    const cls=run.status==='succeeded'?'success':run.status==='failed'?'failed':run.status==='partial'?'partial':'running';
     return '<article class="ingestion-run"><div class="ingestion-run-top"><b>AFAD veri senkronizasyonu</b><span class="ingestion-state '+cls+'">'+status+'</span></div><div class="ingestion-metrics"><span>Alınan <b>'+esc(run.records_fetched)+'</b></span><span>Kaydedilen <b>'+esc(run.records_inserted)+'</b></span><span>Süre <b>'+esc(duration(run.duration_ms))+'</b></span></div><div class="ingestion-meta">'+esc(date(run.started_at||run.completed_at))+(run.error_message?' · '+esc(run.error_message):'')+'</div></article>';
    }).join('');
    if(updated)updated.textContent='Son kontrol: '+new Intl.DateTimeFormat('tr-TR',{timeStyle:'short'}).format(new Date());

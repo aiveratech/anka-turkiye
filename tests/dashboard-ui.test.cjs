@@ -411,3 +411,11 @@ test('dashboard exposes recent ingestion history with honest AFAD scope', () => 
   assert.match(script, /setInterval\(refresh,60000\)/);
   assert.match(css, /\.ingestion-state\.failed/);
 });
+
+test('ingestion history labels partial runs distinctly from running and unknown states', () => {
+  const script = fs.readFileSync(path.join(__dirname, '..', 'ingestion-history.js'), 'utf8');
+  const css = fs.readFileSync(path.join(__dirname, '..', 'ingestion-history.css'), 'utf8');
+  assert.match(script, /run\.status==='partial'\?'Kısmi başarı'/);
+  assert.match(script, /run\.status==='partial'\?'partial'/);
+  assert.match(css, /\.ingestion-state\.partial/);
+});
