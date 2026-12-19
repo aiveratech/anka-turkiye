@@ -302,11 +302,11 @@ class PostGisRepositoryTests(unittest.IsolatedAsyncioTestCase):
                 EXPLAIN (ANALYZE, BUFFERS, FORMAT JSON)
                 SELECT observation_id
                 FROM observations
-                WHERE source_id = $1 AND measurement_type = 'earthquake'
+                WHERE source_id = 'anka-postgis-integration-test'
+                  AND measurement_type = 'earthquake'
                 ORDER BY observed_at DESC, observation_id DESC
                 LIMIT 100 OFFSET 50000
-                """,
-                self.source_id,
+                """
             )
         plan = json.loads(plan_payload) if isinstance(plan_payload, str) else plan_payload
         nodes = []
