@@ -277,6 +277,24 @@ class PostGisRepositoryTests(unittest.IsolatedAsyncioTestCase):
                 """,
                 self.source_id, base_time,
             )
+            # Add unrelated observations from the same source. They make the
+            # source/type predicate selective enough to demonstrate why the
+            # composite index matters for deep pages.
+            await connection.execute(
+                """
+                INSERT INTO observations (
+                    source_id, source_record_id, observed_at,
+                    measurement_type, value, quality, license_ref
+                )
+                SELECT $1, 'noise-' || n::text,
+                    $2::timestamptz + interval '2 years' + n * interval '1 second',
+                    'weather',
+                    jsonb_build_object('province', 'Sivas'),
+                    'unverified', 'test-only'
+                FROM generate_series(1, 100000) AS n
+                """,
+                self.source_id, base_time,
+            )
             await connection.execute("ANALYZE observations")
 
         first_page = await self.repository.list_observations(
