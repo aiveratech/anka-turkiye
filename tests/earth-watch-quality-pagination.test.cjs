@@ -55,7 +55,7 @@ test('quality page prevents a non-advancing next offset from creating an endless
 
 test('large archive metadata remains bounded to the requested page',()=>{
  const reports=Array.from({length:100},(_,index)=>({
-  observation:{source_record_id:'record-'+(index+1),value:{magnitude:2}},
+  observation:{source_record_id:'record-'+(50001+index),value:{magnitude:2}},
   assessment:index%2?'partial':'complete',
   findings:[]
  }));
