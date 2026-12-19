@@ -419,3 +419,9 @@ test('ingestion history labels partial runs distinctly from running and unknown 
   assert.match(script, /run\.status==='partial'\?'partial'/);
   assert.match(css, /\.ingestion-state\.partial/);
 });
+
+test('dashboard reads stored AFAD observations and never triggers ingestion from the browser', () => {
+  assert.match(html, /window\.ANKA_API_BASE_URL="https:\/\/anka-api-preview\.onrender\.com"/);
+  assert.match(app, /\/observations\?source_id=afad-earthquake&measurement_type=earthquake&limit=100&min_magnitude=2/);
+  assert.doesNotMatch(app, /\/sources\/afad\/earthquakes\/sync\?limit=100/);
+});
