@@ -478,6 +478,47 @@ class ApiApplicationTests(unittest.TestCase):
         )
         self.assertEqual(response.status_code, 422)
 
+    def test_ingestion_run_history_supports_stable_pagination(self):
+        from datetime import datetime, timezone
+
+        for run_id in ("run-a", "run-b", "run-c"):
+            _ingestion_runs.append({
+                "run_id": run_id,
+                "source_id": "afad-earthquake",
+                "operation": "latest_earthquakes_sync",
+                "status": "succeeded",
+                "started_at": datetime(2026, 12, 18, tzinfo=timezone.utc),
+                "completed_at": datetime(2026, 12, 18, 0, 1, tzinfo=timezone.utc),
+                "records_fetched": 1,
+                "records_inserted": 1,
+                "error_code": None,
+                "error_message": None,
+                "duration_ms": 100,
+                "request_id": None,
+                "parameters": {},
+            })
+
+        first = self.client.get(
+            "/sources/ingestion-runs?source_id=afad-earthquake&limit=2&offset=0"
+        )
+        second = self.client.get(
+            "/sources/ingestion-runs?source_id=afad-earthquake&limit=2&offset=2"
+        )
+        self.assertEqual(first.status_code, 200)
+        self.assertEqual(second.status_code, 200)
+        first_body, second_body = first.json(), second.json()
+        self.assertEqual(first_body["total"], 3)
+        self.assertEqual(first_body["count"], 2)
+        self.assertTrue(first_body["has_more"])
+        self.assertEqual(first_body["next_offset"], 2)
+        self.assertEqual(second_body["count"], 1)
+        self.assertFalse(second_body["has_more"])
+        self.assertIsNone(second_body["next_offset"])
+        self.assertEqual(
+            [item["run_id"] for item in first_body["data"] + second_body["data"]],
+            ["run-c", "run-b", "run-a"],
+        )
+
     @patch("anka_api.app.AfadEarthquakeClient.fetch_latest", new_callable=AsyncMock)
     def test_afad_sync_ingests_source_attributed_events(self, fetch_latest):
         fetch_latest.return_value = [{
