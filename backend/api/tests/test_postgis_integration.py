@@ -30,9 +30,15 @@ class PostGisRepositoryTests(unittest.IsolatedAsyncioTestCase):
 
     async def asyncTearDown(self):
         async with self.pool.acquire() as connection:
-            await connection.execute("DELETE FROM observations WHERE source_id = $1", self.source_id)
+            await connection.execute(
+                "DELETE FROM observations WHERE source_id = ANY($1::text[])",
+                [self.source_id, getattr(self, "noise_source_id", self.source_id)],
+            )
             await connection.execute("DELETE FROM source_granules WHERE source_id = $1", self.source_id)
-            await connection.execute("DELETE FROM data_sources WHERE source_id = $1", self.source_id)
+            await connection.execute(
+                "DELETE FROM data_sources WHERE source_id = ANY($1::text[])",
+                [self.source_id, getattr(self, "noise_source_id", self.source_id)],
+            )
         await self.pool.close()
 
     async def _insert(
@@ -258,6 +264,13 @@ class PostGisRepositoryTests(unittest.IsolatedAsyncioTestCase):
     async def test_large_archive_offset_pagination_uses_composite_index(self):
         """Exercise deep-page reads against 100k real PostGIS rows without timing gates."""
         base_time = datetime(2020, 1, 1, tzinfo=timezone.utc)
+        self.noise_source_id = "anka-postgis-pagination-noise"
+        await self.repository.register_source({
+            "source_id": self.noise_source_id,
+            "display_name": "ANKA PostGIS Pagination Noise",
+            "license_ref": "test-only",
+            "attribution": "ANKA CI",
+        })
         async with self.pool.acquire() as connection:
             await connection.execute(
                 """
@@ -293,7 +306,7 @@ class PostGisRepositoryTests(unittest.IsolatedAsyncioTestCase):
                     'unverified', 'test-only'
                 FROM generate_series(1, 100000) AS n
                 """,
-                self.source_id, base_time,
+                self.noise_source_id, base_time,
             )
             await connection.execute("ANALYZE observations")
 
