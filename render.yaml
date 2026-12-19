@@ -1,0 +1,29 @@
+services:
+  - type: web
+    name: anka-api-preview
+    runtime: docker
+    plan: free
+    region: frankfurt
+    dockerfilePath: ./Dockerfile
+    dockerContext: .
+    dockerCommand: >-
+      sh -c 'for migration in /app/database/migrations/*.sql; do
+      echo "Applying $(basename "$migration")";
+      psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f "$migration";
+      done;
+      exec uvicorn anka_api.app:app --host 0.0.0.0 --port "${PORT:-10000}"'
+    healthCheckPath: /ready
+    autoDeployTrigger: checksPass
+    envVars:
+      - key: DATABASE_URL
+        fromDatabase:
+          name: anka-postgis-preview
+          property: connectionString
+
+databases:
+  - name: anka-postgis-preview
+    databaseName: anka
+    user: anka
+    plan: free
+    region: frankfurt
+    postgresMajorVersion: "16"
