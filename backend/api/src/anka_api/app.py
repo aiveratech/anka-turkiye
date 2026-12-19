@@ -868,25 +868,40 @@ async def list_source_ingestion_runs(
     request: Request,
     source_id: str | None = Query(default=None, min_length=1, max_length=128),
     limit: int = Query(default=50, ge=1, le=200),
+    offset: int = Query(default=0, ge=0, le=1000000),
 ):
     """List durable source ingestion attempts; this is execution history, not live connectivity."""
     repository = getattr(request.app.state, "repository", None)
     if repository is not None:
-        rows = await repository.list_ingestion_runs(source_id=source_id, limit=limit)
+        page = await repository.list_ingestion_runs(
+            source_id=source_id, limit=limit, offset=offset
+        )
+        rows, total = page["data"], page["total"]
     else:
         with _lock:
-            rows = [
+            matching = [
                 dict(item) for item in _ingestion_runs
                 if source_id is None or item["source_id"] == source_id
-            ][:limit]
+            ]
+            matching.sort(
+                key=lambda item: (item["started_at"], item["run_id"]), reverse=True
+            )
+            total = len(matching)
+            rows = matching[offset:offset + limit]
     for row in rows:
         for key in ("started_at", "completed_at"):
             value = row.get(key)
             if isinstance(value, datetime):
                 row[key] = value.astimezone(timezone.utc).isoformat().replace("+00:00", "Z")
+    next_offset = offset + len(rows) if offset + len(rows) < total else None
     return {
         "data": rows,
         "count": len(rows),
+        "total": total,
+        "limit": limit,
+        "offset": offset,
+        "has_more": next_offset is not None,
+        "next_offset": next_offset,
         "history_scope": "recorded_ingestion_attempts",
         "notice": "Bu kayıtlar ANKA üzerinden başlatılmış veri alım denemelerini gösterir; kaynakların anlık erişilebilirliğini ölçmez.",
         "request_id": request.state.request_id,
