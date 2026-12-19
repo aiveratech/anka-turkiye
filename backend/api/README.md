@@ -8,7 +8,7 @@ FastAPI tabanlı servis katmanı. Data Engine'in normalizasyon sözleşmesini ku
 - `POST /observations` — gözlemi doğrular, UTC'ye normalize eder ve kaydeder.
 - `GET /observations` — kayıtları listeler; `source_id`, `measurement_type`, `observed_from`, `observed_to`, `province`, `min_magnitude`, `max_magnitude`, `limit` filtreleri. Tarih filtreleri saat dilimi içeren ISO-8601 olmalıdır ve iki sınır da kapsayıcıdır.
 - `GET /analytics/earthquakes/by-province` — seçilen tarih aralığındaki kayıtlı deprem gözlemlerini il bazında sayar; en büyük büyüklük, ortalama derinlik ve son gözlem zamanını döndürür.
-- `POST /sources/afad/earthquakes/sync` — AFAD'dan son deprem kayıtlarını alır, normalize eder ve kaynak atfıyla içeri aktarır.
+- `POST /sources/afad/earthquakes/sync` — `X-ANKA-Ingestion-Token` başlığıyla korunan AFAD senkronizasyonu.
 - `POST /sources/modis/granules/ingest` — dönüştürülmüş MOD35_L2 native-swath GeoJSON verisini doğrular ve kaynak atfıyla içeri aktarır (en fazla 10.000 örnek). HDF4 indirme/dönüştürme bu uç noktanın dışındadır.\n- `GET /sources/afad/earthquakes/coverage` — ANKA'da saklanan deprem kayıtlarının sayısını, tarih aralığını ve il kapsamını raporlar; tarihsel eksiksizlik garantisi vermez. Parametreler: `limit` (1–1000), isteğe bağlı `min_magnitude` (0–10).
 - `GET /docs` — OpenAPI arayüzü.
 
@@ -38,7 +38,7 @@ uvicorn anka_api.app:app --app-dir backend/api/src --reload
 
 Veritabanı bağlantısı yapılandırılmadığında API geçici bellek deposuna döner. Bu mod geliştirme ve test içindir; süreç kapanınca veriler kaybolur.
 
-AFAD servisi 10 saniyeden daha sık sorgulanmamalıdır. Bu uç nokta çağrıyla tetiklenen senkronizasyondur; henüz zamanlanmış polling yoktur. AFAD kayıtları `unverified` kalite etiketiyle tutulur. Kaynak kayıt kimliği mevcutsa `(source_id, source_record_id)` benzersiz kısıtı aynı kaydın tekrar içe alınmasını engeller; kayıt kimliği olmayan kaynak satırları için bu garanti yoktur. AFAD senkronizasyonu hâlâ son kayıtları çeker; bu özellik tek başına eksiksiz tarihsel arşiv oluşturmaz. İl analizleri yalnızca ANKA veritabanında mevcut olan kayıtları kapsar; eksiksizlik iddiası değildir.
+AFAD servisi 10 saniyeden daha sık sorgulanmamalıdır. Senkronizasyon uç noktası yalnızca `ANKA_INGESTION_TOKEN` ortam değişkeni tanımlandığında ve eşleşen `X-ANKA-Ingestion-Token` başlığı gönderildiğinde çalışır. Zamanlanmış GitHub Actions iş akışı 15 dakikada bir çalışır. Render ortamında `ANKA_INGESTION_TOKEN`, GitHub Actions secrets bölümünde aynı değerle `ANKA_INGESTION_TOKEN` ve GitHub Actions variables bölümünde `ANKA_API_URL` tanımlanmalıdır. AFAD kayıtları `unverified` kalite etiketiyle tutulur. Kaynak kayıt kimliği mevcutsa `(source_id, source_record_id)` benzersiz kısıtı aynı kaydın tekrar içe alınmasını engeller; kayıt kimliği olmayan kaynak satırları için bu garanti yoktur. AFAD senkronizasyonu hâlâ son kayıtları çeker; bu özellik tek başına eksiksiz tarihsel arşiv oluşturmaz. İl analizleri yalnızca ANKA veritabanında mevcut olan kayıtları kapsar; eksiksizlik iddiası değildir.
 
 ## Test
 

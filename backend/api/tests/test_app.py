@@ -1,3 +1,4 @@
+import os
 import unittest
 from unittest.mock import AsyncMock, MagicMock, patch
 from fastapi.testclient import TestClient
@@ -8,11 +9,16 @@ from afad_source import AfadSourceError
 
 class ApiApplicationTests(unittest.TestCase):
     def setUp(self):
+        self.ingestion_token_patch = patch.dict(os.environ, {"ANKA_INGESTION_TOKEN": "test-ingestion-token"})
+        self.ingestion_token_patch.start()
         with _lock:
             _observations.clear()
             _source_granules.clear()
             _ingestion_runs.clear()
         self.client = TestClient(app)
+
+    def tearDown(self):
+        self.ingestion_token_patch.stop()
 
     def source(self):
         return {
@@ -519,6 +525,23 @@ class ApiApplicationTests(unittest.TestCase):
             ["run-c", "run-b", "run-a"],
         )
 
+    def test_afad_sync_rejects_missing_or_invalid_token(self):
+        self.assertEqual(self.client.post("/sources/afad/earthquakes/sync").status_code, 401)
+        wrong = self.client.post(
+            "/sources/afad/earthquakes/sync",
+            headers={"X-ANKA-Ingestion-Token": "wrong"},
+        )
+        self.assertEqual(wrong.status_code, 401)
+
+    @patch.dict(os.environ, {}, clear=True)
+    def test_afad_sync_fails_closed_when_token_is_not_configured(self):
+        os.environ.pop("ANKA_INGESTION_TOKEN", None)
+        response = self.client.post(
+            "/sources/afad/earthquakes/sync",
+            headers={"X-ANKA-Ingestion-Token": "test-ingestion-token"},
+        )
+        self.assertEqual(response.status_code, 503)
+
     @patch("anka_api.app.AfadEarthquakeClient.fetch_latest", new_callable=AsyncMock)
     def test_afad_sync_ingests_source_attributed_events(self, fetch_latest):
         fetch_latest.return_value = [{
@@ -527,7 +550,7 @@ class ApiApplicationTests(unittest.TestCase):
             "value": {"magnitude": 2.8, "depth_km": 7.4, "province": "Sivas"},
             "unit": None, "longitude": 37.02, "latitude": 39.75, "quality": "unverified",
         }]
-        response = self.client.post("/sources/afad/earthquakes/sync?limit=10")
+        response = self.client.post("/sources/afad/earthquakes/sync?limit=10", headers={"X-ANKA-Ingestion-Token": "test-ingestion-token"})
         self.assertEqual(response.status_code, 200)
         body = response.json()
         self.assertEqual(body["count"], 1)
@@ -562,7 +585,7 @@ class ApiApplicationTests(unittest.TestCase):
         app.state.repository = repository
         try:
             with self.assertLogs("anka_api.app", level="ERROR") as captured:
-                response = self.client.post("/sources/afad/earthquakes/sync?limit=1")
+                response = self.client.post("/sources/afad/earthquakes/sync?limit=1", headers={"X-ANKA-Ingestion-Token": "test-ingestion-token"})
         finally:
             app.state.repository = previous_repository
 
@@ -579,7 +602,7 @@ class ApiApplicationTests(unittest.TestCase):
     @patch("anka_api.app.AfadEarthquakeClient.fetch_latest", new_callable=AsyncMock)
     def test_afad_sync_failure_is_recorded_without_leaking_exception(self, fetch_latest):
         fetch_latest.side_effect = AfadSourceError("token=super-secret")
-        response = self.client.post("/sources/afad/earthquakes/sync")
+        response = self.client.post("/sources/afad/earthquakes/sync", headers={"X-ANKA-Ingestion-Token": "test-ingestion-token"})
         self.assertEqual(response.status_code, 502)
         history = self.client.get("/sources/ingestion-runs?source_id=afad-earthquake")
         run = history.json()["data"][0]
