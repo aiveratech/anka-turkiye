@@ -14,6 +14,7 @@ COPY engines/data-engine ./engines/data-engine
 COPY data-sources/afad ./data-sources/afad
 COPY backend/api ./backend/api
 COPY database/migrations ./database/migrations
+COPY scripts/render-start.sh ./scripts/render-start.sh
 
 RUN python -m pip install --upgrade pip \
     && python -m pip install ./engines/data-engine ./data-sources/afad ./backend/api \
