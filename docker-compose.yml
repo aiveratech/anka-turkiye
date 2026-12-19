@@ -1,0 +1,56 @@
+services:
+  db:
+    image: postgis/postgis:16-3.4
+    environment:
+      POSTGRES_DB: anka
+      POSTGRES_USER: anka
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-anka_local_dev_only}
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U anka -d anka"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    volumes:
+      - anka-postgis-data:/var/lib/postgresql/data
+    ports:
+      - "127.0.0.1:5432:5432"
+
+  migrate:
+    image: postgis/postgis:16-3.4
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      PGPASSWORD: ${POSTGRES_PASSWORD:-anka_local_dev_only}
+      DATABASE_URL: postgresql://anka:${POSTGRES_PASSWORD:-anka_local_dev_only}@db:5432/anka
+    volumes:
+      - ./database/migrations:/migrations:ro
+    entrypoint: ["/bin/sh", "-ec"]
+    command: |
+      for migration in /migrations/*.sql; do
+        echo "Applying $$(basename "$$migration")"
+        psql "$$DATABASE_URL" -v ON_ERROR_STOP=1 -f "$$migration"
+      done
+    restart: "no"
+
+  api:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    environment:
+      DATABASE_URL: postgresql://anka:${POSTGRES_PASSWORD:-anka_local_dev_only}@db:5432/anka
+    ports:
+      - "127.0.0.1:8000:8000"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/ready', timeout=3)"]
+      interval: 30s
+      timeout: 5s
+      start_period: 20s
+      retries: 3
+    restart: unless-stopped
+
+volumes:
+  anka-postgis-data:
