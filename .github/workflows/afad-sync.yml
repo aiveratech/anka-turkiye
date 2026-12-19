@@ -1,0 +1,36 @@
+name: AFAD earthquake sync
+
+on:
+  schedule:
+    - cron: "*/15 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: afad-earthquake-sync
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Validate required configuration
+        env:
+          API_URL: ${{ vars.ANKA_API_URL }}
+          INGESTION_TOKEN: ${{ secrets.ANKA_INGESTION_TOKEN }}
+        run: |
+          test -n "$API_URL" || { echo "Missing repository variable ANKA_API_URL"; exit 1; }
+          test -n "$INGESTION_TOKEN" || { echo "Missing repository secret ANKA_INGESTION_TOKEN"; exit 1; }
+      - name: Sync latest AFAD earthquakes
+        env:
+          API_URL: ${{ vars.ANKA_API_URL }}
+          INGESTION_TOKEN: ${{ secrets.ANKA_INGESTION_TOKEN }}
+        run: |
+          curl --fail-with-body --silent --show-error \
+            --retry 2 --retry-delay 5 --max-time 90 \
+            -X POST "${API_URL%/}/sources/afad/earthquakes/sync?limit=100" \
+            -H "X-ANKA-Ingestion-Token: ${INGESTION_TOKEN}" \
+            -H "Accept: application/json"
