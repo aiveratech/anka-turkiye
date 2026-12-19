@@ -3,10 +3,21 @@
 from __future__ import annotations
 
 import json
-from datetime import datetime
+from datetime import datetime, timezone
 from typing import Any
 
 import asyncpg
+
+
+def _database_datetime(value: datetime | str) -> datetime:
+    """Convert canonical ISO timestamps back to timezone-aware datetime values."""
+    if isinstance(value, str):
+        value = datetime.fromisoformat(value.replace("Z", "+00:00"))
+    if not isinstance(value, datetime):
+        raise TypeError("database timestamp must be a datetime or ISO-8601 string")
+    if value.tzinfo is None or value.utcoffset() is None:
+        raise ValueError("database timestamp must include a timezone")
+    return value.astimezone(timezone.utc)
 
 
 class ObservationRepository:
@@ -130,7 +141,8 @@ class ObservationRepository:
                     ST_Y(location::geometry) AS latitude, quality, license_ref
                 """,
                 observation["source_id"], observation.get("source_record_id"),
-                observation["observed_at"], observation["ingested_at"],
+                _database_datetime(observation["observed_at"]),
+                _database_datetime(observation["ingested_at"]),
                 observation["measurement_type"], json.dumps(observation["value"]),
                 observation.get("unit"), longitude, latitude,
                 observation["quality"], observation["license_ref"],
@@ -258,7 +270,8 @@ class ObservationRepository:
                             license_ref = EXCLUDED.license_ref
                         """,
                         observation["source_id"], observation.get("source_record_id"),
-                        observation["observed_at"], observation["ingested_at"],
+                        _database_datetime(observation["observed_at"]),
+                        _database_datetime(observation["ingested_at"]),
                         observation["measurement_type"], json.dumps(observation["value"]),
                         observation.get("unit"), longitude, latitude,
                         observation["quality"], observation["license_ref"],
