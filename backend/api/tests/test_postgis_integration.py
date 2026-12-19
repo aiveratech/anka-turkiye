@@ -266,7 +266,7 @@ class PostGisRepositoryTests(unittest.IsolatedAsyncioTestCase):
                     measurement_type, value, quality, license_ref
                 )
                 SELECT $1, 'perf-' || n::text,
-                    $2 + n * interval '1 second',
+                    $2::timestamptz + n * interval '1 second',
                     'earthquake',
                     jsonb_build_object(
                         'province', 'Sivas',
