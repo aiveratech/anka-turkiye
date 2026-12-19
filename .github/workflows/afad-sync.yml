@@ -2,7 +2,8 @@ name: AFAD earthquake sync
 
 on:
   schedule:
-    - cron: "*/15 * * * *"
+    # Avoid GitHub's busiest quarter-hour boundaries; run 7 minutes after each quarter.
+    - cron: "7,22,37,52 * * * *"
   workflow_dispatch:
 
 permissions:
