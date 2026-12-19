@@ -255,5 +255,90 @@ class PostGisRepositoryTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(stored["conversion_metadata"]["reprojected"], False)
 
 
+    async def test_large_archive_offset_pagination_uses_composite_index(self):
+        """Exercise deep-page reads against 100k real PostGIS rows without timing gates."""
+        base_time = datetime(2020, 1, 1, tzinfo=timezone.utc)
+        async with self.pool.acquire() as connection:
+            await connection.execute(
+                """
+                INSERT INTO observations (
+                    source_id, source_record_id, observed_at,
+                    measurement_type, value, quality, license_ref
+                )
+                SELECT $1, 'perf-' || n::text,
+                    $2::timestamptz + n * interval '1 second',
+                    'earthquake',
+                    jsonb_build_object(
+                        'province', 'Sivas',
+                        'magnitude', 3.0 + (n % 40)::double precision / 10.0
+                    ),
+                    'unverified', 'test-only'
+                FROM generate_series(1, 100000) AS n
+                """,
+                self.source_id, base_time,
+            )
+            # Add 400k unrelated weather records under the same source.
+            # The measurement_type predicate is now selective (20%), matching
+            # the leading equality columns of the composite pagination index.
+            await connection.execute(
+                """
+                INSERT INTO observations (
+                    source_id, source_record_id, observed_at,
+                    measurement_type, value, quality, license_ref
+                )
+                SELECT $1, 'noise-' || n::text,
+                    $2::timestamptz + interval '2 years' + n * interval '1 second',
+                    'weather',
+                    jsonb_build_object('province', 'Sivas'),
+                    'unverified', 'test-only'
+                FROM generate_series(1, 400000) AS n
+                """,
+                self.source_id, base_time,
+            )
+            await connection.execute("ANALYZE observations")
+
+        first_page = await self.repository.list_observations(
+            source_id=self.source_id, measurement_type="earthquake",
+            limit=100, offset=50000,
+        )
+        second_page = await self.repository.list_observations(
+            source_id=self.source_id, measurement_type="earthquake",
+            limit=100, offset=50100,
+        )
+
+        self.assertEqual(len(first_page), 100)
+        self.assertEqual(len(second_page), 100)
+        first_ids = {row["observation_id"] for row in first_page}
+        second_ids = {row["observation_id"] for row in second_page}
+        self.assertFalse(first_ids.intersection(second_ids))
+        self.assertGreater(first_page[0]["observed_at"], first_page[-1]["observed_at"])
+        self.assertGreater(first_page[-1]["observed_at"], second_page[0]["observed_at"])
+
+        async with self.pool.acquire() as connection:
+            plan_payload = await connection.fetchval(
+                """
+                EXPLAIN (ANALYZE, BUFFERS, FORMAT JSON)
+                SELECT observation_id
+                FROM observations
+                WHERE source_id = 'anka-postgis-integration-test'
+                  AND measurement_type = 'earthquake'
+                ORDER BY observed_at DESC, observation_id DESC
+                LIMIT 100 OFFSET 50000
+                """
+            )
+        plan = json.loads(plan_payload) if isinstance(plan_payload, str) else plan_payload
+        nodes = []
+
+        def collect_nodes(node):
+            nodes.append(node)
+            for child in node.get("Plans", []):
+                collect_nodes(child)
+
+        collect_nodes(plan[0]["Plan"])
+        index_names = {node.get("Index Name") for node in nodes}
+        self.assertIn("observations_source_type_time_id_idx", index_names)
+        self.assertEqual(plan[0]["Plan"]["Actual Rows"], 100)
+
+
 if __name__ == "__main__":
     unittest.main()
