@@ -1020,15 +1020,18 @@ async def sync_afad_earthquakes(
 
     status = "partial" if skipped else "succeeded"
     await finish(status, fetched=len(records), inserted=len(ingested))
+    # Keep scheduled-ingestion responses compact; full records remain available
+    # through the observations API and execution details through ingestion-runs.
     return {
-        "data": ingested,
+        "data": None,
         "count": len(ingested),
         "source": AFAD_SOURCE["source_id"],
         "ingestion_run_id": run_id,
         "records_fetched": len(records),
+        "records_inserted": len(ingested),
         "records_skipped": skipped,
+        "status": status,
         "request_id": request.state.request_id,
-        "notice": "AFAD is the originating source; observations are marked unverified pending ANKA validation.",
     }
 
 
