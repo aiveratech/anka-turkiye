@@ -48,9 +48,17 @@ class ObservationRepository:
         return dict(row) if row else None
 
     async def list_ingestion_runs(
-        self, *, source_id: str | None = None, limit: int = 50
-    ) -> list[dict[str, Any]]:
+        self, *, source_id: str | None = None, limit: int = 50, offset: int = 0
+    ) -> dict[str, Any]:
         async with self._pool.acquire() as connection:
+            total = await connection.fetchval(
+                """
+                SELECT count(*)::bigint
+                FROM source_ingestion_runs
+                WHERE ($1::text IS NULL OR source_id = $1)
+                """,
+                source_id,
+            )
             rows = await connection.fetch(
                 """
                 SELECT run_id, source_id, operation, status, started_at, completed_at,
@@ -58,18 +66,18 @@ class ObservationRepository:
                     duration_ms, request_id, parameters
                 FROM source_ingestion_runs
                 WHERE ($1::text IS NULL OR source_id = $1)
-                ORDER BY started_at DESC
-                LIMIT $2
+                ORDER BY started_at DESC, run_id DESC
+                LIMIT $2 OFFSET $3
                 """,
-                source_id, limit,
+                source_id, limit, offset,
             )
-        result = []
+        items = []
         for row in rows:
             item = dict(row)
             if isinstance(item.get("parameters"), str):
                 item["parameters"] = json.loads(item["parameters"])
-            result.append(item)
-        return result
+            items.append(item)
+        return {"data": items, "total": total}
 
     async def register_source(self, source: dict[str, Any]) -> None:
         async with self._pool.acquire() as connection:
