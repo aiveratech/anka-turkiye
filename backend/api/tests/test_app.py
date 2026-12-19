@@ -546,6 +546,37 @@ class ApiApplicationTests(unittest.TestCase):
         self.assertIsNotNone(run["completed_at"])
 
     @patch("anka_api.app.AfadEarthquakeClient.fetch_latest", new_callable=AsyncMock)
+    def test_afad_sync_logs_persistence_traceback_without_exposing_it(self, fetch_latest):
+        fetch_latest.return_value = [{
+            "record_id": "afad-db-failure-1", "observed_at": "2026-12-17T19:00:00Z",
+            "measurement_type": "earthquake",
+            "value": {"magnitude": 2.8, "depth_km": 7.4, "province": "Sivas"},
+            "unit": None, "longitude": 37.02, "latitude": 39.75, "quality": "unverified",
+        }]
+        repository = MagicMock()
+        repository.register_source = AsyncMock()
+        repository.create_ingestion_run = AsyncMock()
+        repository.finish_ingestion_run = AsyncMock()
+        repository.insert_observation = AsyncMock(side_effect=RuntimeError("simulated database write failure"))
+        previous_repository = getattr(app.state, "repository", None)
+        app.state.repository = repository
+        try:
+            with self.assertLogs("anka_api.app", level="ERROR") as captured:
+                response = self.client.post("/sources/afad/earthquakes/sync?limit=1")
+        finally:
+            app.state.repository = previous_repository
+
+        self.assertEqual(response.status_code, 500)
+        self.assertEqual(response.json()["error"]["message"], "AFAD kayıtları ANKA'ya yazılamadı")
+        self.assertIn("simulated database write failure", "\\n".join(captured.output))
+        self.assertNotIn("simulated database write failure", response.text)
+        repository.finish_ingestion_run.assert_awaited_once()
+        finished = repository.finish_ingestion_run.await_args.args[1]
+        self.assertEqual(finished["error_code"], "persistence_failed")
+        self.assertEqual(finished["records_fetched"], 1)
+        self.assertEqual(finished["records_inserted"], 0)
+
+    @patch("anka_api.app.AfadEarthquakeClient.fetch_latest", new_callable=AsyncMock)
     def test_afad_sync_failure_is_recorded_without_leaking_exception(self, fetch_latest):
         fetch_latest.side_effect = AfadSourceError("token=super-secret")
         response = self.client.post("/sources/afad/earthquakes/sync")

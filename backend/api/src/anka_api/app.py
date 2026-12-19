@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import logging
 import math
 import os
 import time
@@ -24,6 +25,8 @@ from anka_data.quality import assess_observations_quality
 from anka_api.database import ObservationRepository
 from afad_source import AFAD_SOURCE, AfadEarthquakeClient, AfadSourceError
 
+
+logger = logging.getLogger(__name__)
 
 _observations: list[dict] = []
 _source_granules: dict[tuple[str, str], dict] = {}
@@ -994,6 +997,13 @@ async def sync_afad_earthquakes(
                 _store_memory_observation(normalized)
             ingested.append(_serialize_observation(normalized))
     except Exception:
+        # Keep provider/database details out of the public response and audit row,
+        # but retain the traceback in Render logs for actionable diagnosis.
+        logger.exception(
+            "AFAD ingestion persistence failed request_id=%s ingestion_run_id=%s "
+            "records_fetched=%d records_inserted=%d",
+            request.state.request_id, run_id, len(records), len(ingested),
+        )
         await finish(
             "failed", fetched=len(records), inserted=len(ingested),
             error_code="persistence_failed",
