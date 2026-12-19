@@ -71,7 +71,7 @@ jobs:
           psql -h localhost -U anka -d anka -v ON_ERROR_STOP=1 -f database/migrations/001_initial_postgis.sql
           psql -h localhost -U anka -d anka -v ON_ERROR_STOP=1 -f database/migrations/002_earthquake_query_indexes.sql
           psql -h localhost -U anka -d anka -v ON_ERROR_STOP=1 -f database/migrations/003_source_granule_manifest.sql
-          psql -h localhost -U anka -d anka -v ON_ERROR_STOP=1 -f database/migrations/004_source_ingestion_runs.sql
+          psql -h localhost -U anka -d anka -v ON_ERROR_STOP=1 -f database/migrations/004_source_ingestion_runs.sql\n          psql -h localhost -U anka -d anka -v ON_ERROR_STOP=1 -f database/migrations/005_observation_pagination_index.sql
       - name: Install API dependencies for repository integration test
         run: |
           python -m pip install --upgrade pip
