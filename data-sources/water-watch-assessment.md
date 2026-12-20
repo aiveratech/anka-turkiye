@@ -66,3 +66,28 @@ Resmî belgeler:
 - Aylık uydu su yüzeyi sınıflaması, istasyon ölçümü veya baraj doluluk oranı olarak etiketlenmeyecek.
 - Her ölçümde kaynak, ölçüm/ürün tarihi, erişim zamanı, mekânsal çözünürlük, kalite durumu ve veri kapsamı gösterilecek.
 - Bu değerlendirme bir kaynak incelemesidir; henüz canlı veri entegrasyonu değildir.
+
+
+## 4. Üçüncü taraf derlenmiş veri — yalnızca çapraz kontrol
+
+Araştırmada iki bağımsız üçüncü taraf veri yayını tespit edildi:
+
+- dolulukorani.com, il ve baraj bazında JSON/CSV uç noktaları, ölçüm zamanı ve veri tazeliği alanları sunduğunu; veriyi resmî su idarelerinden derlediğini ve CC BY 4.0 atfı kullandığını beyan ediyor. Aynı dokümantasyon, bazı DSİ yıllık arşiv tablolarının CC BY 4.0 kapsamında olmadığını ve ticari kullanım için DSİ yazılı izninin gerektiğini ayrıca belirtiyor.
+- suharitasi.com, DSİ/EPİAŞ/NASA/SYGM kaynaklarını birleştiren açık JSON/CSV veri setleri sunduğunu beyan ediyor. Sayfa, bazı verilerin hesaplanmış/üretilmiş olduğunu ve resmî sınıflandırma veya ölçüm olmadığını belirtiyor.
+
+Bu siteler DSİ veya MGM'nin resmî servisi değildir. Bu incelemede API uç noktalarının canlı yanıtı, veri örneklerinin satır bazında kaynağı, lisans zinciri ve ticari yeniden kullanım koşulları bağımsız olarak doğrulanmadı. Bu nedenle:
+- Bu kaynaklardan gelen veri ANKA'da resmî DSİ/MGM verisi olarak etiketlenmeyecek.
+- Canlı üretim entegrasyonu veya karar destek girdisi olarak kullanılmayacak.
+- Yalnızca ileride örnek veri karşılaştırması ve çapraz kontrol için aday olarak tutulacak.
+- Her veri satırında asıl yayımlayıcı kurum, üçüncü taraf derleyici, ölçüm tarihi ve lisans ayrı alanlarda doğrulanmadan kabul edilmeyecek.
+
+İnceleme bağlantıları:
+- https://www.dolulukorani.com/veri
+- https://suharitasi.com/en/data/
+
+## 5. DSİ günlük portalına erişim denemesi
+
+- Resmî Bakanlık duyurusu DSİ günlük portalının kamuya açıklandığını ve günlük baraj aktif doluluk verisi yayımlanacağını doğruluyor.
+- Bu inceleme oturumunda portal sayfası web erişim aracında açılamadı; çalışma ortamından yapılan HTTPS isteği de DNS çözümleme hatasıyla sonuçlandı.
+- Bu iki hata, DSİ portalının kapalı olduğunu veya veri uç noktası bulunmadığını kanıtlamaz. Dolayısıyla henüz portalın HTML/JavaScript dosyaları veya tarayıcı ağ istekleri incelenemedi.
+- Sonuç: Portalın veri API'si tespit edilmedi; “API yok” sonucu çıkarılmadı. Yeniden deneme için farklı ağ/normal tarayıcı üzerinden sayfa ve Network kayıtları gerekir.
