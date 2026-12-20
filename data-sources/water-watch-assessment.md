@@ -1,0 +1,68 @@
+# Water Watch — kaynak değerlendirmesi
+
+Bu belge, Su Gözlem modülüne aday veri kaynaklarının erişim ve ölçüm kapsamını ayırır. Bu aşamada canlı veri adaptörü etkin değildir.
+
+## 1. Copernicus Land Monitoring Service — Water Bodies
+
+- Ürün: Water Bodies 2020-present, global, monthly, version 2.
+- Kaynak: Sentinel-2 MSI.
+- Kapsam: Küresel; Türkiye'yi kapsar.
+- Mekânsal çözünürlük: 300 m raster.
+- Zamansal kapsam: 2020–günümüz.
+- Güncellik: Aylık; ürün sayfası güncellik bilgisini aylık olarak tanımlar.
+- Kalite: CLMS ürün sayfasında doğrulanmış (Validated) olarak işaretlenir.
+- Erişim: Copernicus Data Space Ecosystem üzerinden Copernicus Browser, S3/EODATA ve OData; ayrıca Sentinel Hub BYOC koleksiyonlarıyla API erişimi belgelenmiştir.
+- Kullanım: İç su yüzeyi alanı ve mevsimsel değişimlerin izlenmesi için adaydır.
+- Sınırlama: Baraj doluluk yüzdesi, su kotu, debi veya anlık taşkın uyarısı değildir. 300 m aylık raster, küçük su kütleleri ve hızlı değişimler için yeterli olmayabilir.
+- Lisans/atıf: CLMS dokümantasyonu ürünün ücretsiz olduğunu ve her amaçla kullanılabildiğini belirtir; ürün atfı ve veri politikası yine de uygulamada korunmalıdır.
+- Durum: Kaynak ve ürün özellikleri doğrulandı; ANKA kimlik bilgileri, koleksiyon erişimi, veri indirme ve raster işleme hattı henüz kurulmadı. Canlı entegrasyon sayılmaz.
+
+Resmî belgeler:
+- Ürün sayfası: https://land.copernicus.eu/en/products/water-bodies/water-bodies-global-v2-0-300m/
+- API ve erişim dokümantasyonu: https://documentation.dataspace.copernicus.eu/APIs/SentinelHub/Data/clms/bio-geophysical-parameters/water-bodies/water-bodies/wb_global_300m_monthly_v2.html
+
+## 2. Meteoroloji Genel Müdürlüğü — yağış ve kuraklık
+
+- MGM resmî sayfası gerçekleşen toplam yağışlar, havzalara göre alansal yağış, aylık/kümülatif yağış raporları, yağış değerlendirmeleri ve meteorolojik kuraklık analizlerini yayımlar.
+- Havza yağış sayfası, istasyonlardan noktasal ölçümlerin CBS altında Kriging yöntemiyle alansal hesaplandığını açıklar.
+- MGM'nin MEVBİS sistemi istasyon gözlemleri ve arşiv verilerine erişim sunar. Resmî sayfada yağış miktarı verilerinin istasyon türüne göre günlük erişim aralıkları açıklanır.
+- Erişim modeli: Açık web ürünleri tarayıcı üzerinden görüntülenebilir. MEVBİS kullanıcı tabanlı erişim ve veri sunum/satış arayüzü olarak tanımlanmıştır. Kamuya açık, belgelenmiş ve kimlik bilgisi gerektirmeyen bir makine API'si doğrulanmadı.
+- Durum: Açık raporlar ve haritalar kaynak adayıdır; ANKA'nın bunları otomatik ve sürdürülebilir biçimde alabileceği API/indirilebilir veri sözleşmesi ve yeniden kullanım koşulları henüz doğrulanmadı. Scraping veya belgelenmemiş uç nokta üretim entegrasyonunda kullanılmayacak.
+
+Resmî belgeler:
+- Bilgi edinme ve meteorolojik veri: https://mgm.gov.tr/site/bilgi-edinme.aspx?r=d
+- Havzalara göre alansal yağış: https://www.mgm.gov.tr/Veridegerlendirme/havzalara-gore-yagis.aspx
+- Yağış raporu: https://mgm.gov.tr/veridegerlendirme/yagis-raporu.aspx
+- MEVBİS: https://mevbis.mgm.gov.tr
+
+## 3. DSİ — baraj doluluk ve su istatistikleri
+
+- Tarım ve Orman Bakanlığının resmî istatistik portalında “Su Kaynakları ve Tarımsal Sulama İstatistikleri 2024” altında iki indirilebilir tarihsel veri dosyası listelenir:
+  - “4.7. Havza Bazında Baraj Doluluk Oranları, 2010–2024” (XLS).
+  - “4.8. İl Bazında Baraj Doluluk Oranları, 2010–2024” (XLS).
+- Aynı yayında yüzey suyu potansiyeli, yeraltısuyu potansiyeli, yeraltısuyu seviye gözlem kuyuları ve diğer su/sulama istatistikleri de listelenir.
+- Tarım ve Orman Bakanlığının 23 Haziran 2026 tarihli duyurusu, DSİ'nin Türkiye genelindeki ve dört büyükşehirdeki barajların aktif doluluk oranlarını günlük paylaşacağını ve DSİ Yağış ve Baraj Doluluk Bilgi Sistemi adresini belirtir: https://yagisbarajdoluluk.dsi.gov.tr
+- Erişim sınırı: Tarihsel XLS dosyalarının resmî indirme bağlantıları doğrulandı. Günlük portalın varlığı ve kamuya yönelik yayın duyurusu doğrulandı; ancak portalın makine tarafından kullanılabilir API/JSON/CSV uç noktası, teknik dokümantasyonu, otomatik erişim sınırları ve yeniden dağıtım koşulları henüz doğrulanmadı. Portalın varlığı tek başına API veya sınırsız otomatik kullanım izni anlamına gelmez.
+- Sınırlama: Tarihsel 2010–2024 istatistikleri günlük canlı veri değildir. Baraj aktif doluluk oranı; rezervuar kotu, debi veya göl/akarsu yüzey alanıyla aynı ölçüm değildir.
+- Durum: DSİ kaynakları tamamen beklemede değildir. Resmî tarihsel XLS veri adayları bulundu; günlük portal duyuruldu. Gerçek dosya içerikleri ve otomatik portal erişimi ayrıca test edilmelidir. Canlı ANKA adaptörü henüz yoktur.
+
+Resmî belgeler:
+- Su Kaynakları ve Tarımsal Sulama İstatistikleri 2024: https://istatistik.tarimorman.gov.tr/Sayfa/Detay/2185
+- DSİ günlük baraj doluluk sistemi duyurusu: https://www.tarimorman.gov.tr/Haber/7124/Dsi-Barajlarin-Aktif-Doluluk-Oranlarini-Gunluk-Paylasacak
+- DSİ günlük portal: https://yagisbarajdoluluk.dsi.gov.tr/goruntule
+
+## Entegrasyon sırası ve kabul kapıları
+
+1. DSİ 4.7 ve 4.8 XLS dosyalarını indir; başlıkları, dönemleri, birimleri, coğrafi anahtarları, eksik değerleri ve gerçek sayısal kayıtları doğrula.
+2. DSİ günlük portalın tarayıcıda kullandığı veri isteklerini incele. Belgelenmemiş bir uç nokta bulunursa teknik bulgu olarak kaydet; resmî API veya kullanım izni gibi sunma.
+3. MGM açık yağış/kuraklık ürünlerinin gerçek veri biçimini (HTML, PDF, XLS/CSV, harita servisi) ve otomatik indirilebilirliğini ayrı ayrı doğrula.
+4. Copernicus Water Bodies için CDSE/Sentinel Hub erişim yolunu, koleksiyon kimliğini, örnek bir Türkiye alanı indirmesini ve veri atfını doğrula.
+5. Raster/veri kayıtlarını kaynak tarihi, üretim tarihi, çözünürlük, CRS, kalite katmanı ve kaynak URI'siyle sakla; aylık ürünleri anlık ölçüm gibi gösterme.
+6. API sözleşmesi, PostGIS şeması, kaynak atfı, güncellik kontrolleri ve başarısızlık testleri tamamlanmadan hiçbir kaynak canlı olarak işaretlenmeyecek.
+
+## Kaynak güvenliği ve kullanıcı arayüzü
+
+- Eksik veri, sıfır su veya sıfır yağış olarak yorumlanmayacak.
+- Aylık uydu su yüzeyi sınıflaması, istasyon ölçümü veya baraj doluluk oranı olarak etiketlenmeyecek.
+- Her ölçümde kaynak, ölçüm/ürün tarihi, erişim zamanı, mekânsal çözünürlük, kalite durumu ve veri kapsamı gösterilecek.
+- Bu değerlendirme bir kaynak incelemesidir; henüz canlı veri entegrasyonu değildir.
