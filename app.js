@@ -145,8 +145,8 @@ function updateCompareDate(input,which){
 if(compareDateA)compareDateA.addEventListener('change',()=>updateCompareDate(compareDateA,'A'));
 if(compareDateB)compareDateB.addEventListener('change',()=>updateCompareDate(compareDateB,'B'));
 if(satelliteModeButton){satelliteModeButton.addEventListener('click',()=>{if(!mapViewer||!satelliteLayer||!streetLayer)return;satelliteEnabled=!satelliteEnabled;satelliteLayer.show=satelliteEnabled;streetLayer.show=!satelliteEnabled;satelliteModeButton.textContent=satelliteEnabled?'Standart Harita':'Uydu';satelliteModeButton.setAttribute('aria-pressed',String(satelliteEnabled));if(mapAttribution)mapAttribution.textContent=satelliteEnabled?'NASA EOSDIS GIBS · MODIS Terra · '+activeImageryDate+' · OSM / AFAD katmanları':'© OpenStreetMap contributors · AFAD / ANKA API';mapViewer.scene.requestRender()})}mapViewer.scene.mode=Cesium.SceneMode.SCENE2D;mapViewer.scene.screenSpaceCameraController.enableRotate=false;mapViewer.scene.screenSpaceCameraController.enableTilt=false;if(globeModeButton){globeModeButton.addEventListener('click',()=>{if(!mapViewer)return;is3DView=!is3DView;if(is3DView){mapViewer.scene.morphTo3D(.8);mapViewer.scene.screenSpaceCameraController.enableRotate=true;mapViewer.scene.screenSpaceCameraController.enableTilt=true;globeModeButton.textContent='2D Harita';globeModeButton.setAttribute('aria-pressed','true')}else{mapViewer.scene.morphTo2D(.8);mapViewer.scene.screenSpaceCameraController.enableRotate=false;mapViewer.scene.screenSpaceCameraController.enableTilt=false;globeModeButton.textContent='3D Küre';globeModeButton.setAttribute('aria-pressed','false')}mapViewer.scene.requestRender()})}mapViewer.camera.setView({destination:Cesium.Rectangle.fromDegrees(25.5,35.5,45.2,42.5)});mapViewer.scene.requestRender();selectBoundary('ADM1')}catch(error){console.error('ANKA map init:',error);showMapError()}document.querySelectorAll('[data-boundary]').forEach(button=>button.addEventListener('click',()=>selectBoundary(button.dataset.boundary)));document.getElementById('plus').onclick=()=>{if(mapViewer)mapViewer.camera.zoomIn(mapViewer.camera.positionCartographic.height*.25)};document.getElementById('minus').onclick=()=>{if(mapViewer)mapViewer.camera.zoomOut(mapViewer.camera.positionCartographic.height*.33)};document.getElementById('reset').onclick=()=>{if(mapViewer){mapViewer.camera.flyTo({destination:Cesium.Rectangle.fromDegrees(25.5,35.5,45.2,42.5),duration:.6});toast('Türkiye görünümüne dönüldü.')}};
-/* ANKA API-backed earthquake layer. Set window.ANKA_API_BASE_URL when API is hosted separately. */
-const API_BASE_URL=(window.ANKA_API_BASE_URL||'').replace(/\/$/,'');
+/* ANKA API-backed earthquake layer. Public read-only API base; ingestion credentials stay server-side. */
+const API_BASE_URL=(window.ANKA_API_BASE_URL||'https://anka-api-preview.onrender.com').replace(/\/$/,'');
 const quakeCount=document.getElementById('quakeCount');
 const quakeStatus=document.getElementById('quakeStatus');
 const quakeEvents=document.getElementById('quakeEvents');
@@ -196,7 +196,7 @@ function renderQuakeList(items){
 async function loadAfadEarthquakes(){
  if(quakeStatus)quakeStatus.textContent='ANKA API üzerinden AFAD verisi alınıyor…';
  try{
-  const response=await fetch(API_BASE_URL+'/sources/afad/earthquakes/sync?limit=100&min_magnitude=2',{method:'POST',headers:{Accept:'application/json'}});
+  const response=await fetch(API_BASE_URL+'/observations?source_id=afad-earthquake&measurement_type=earthquake&limit=100&min_magnitude=2',{method:'GET',headers:{Accept:'application/json'},cache:'no-store'});
   if(!response.ok)throw new Error('ANKA API HTTP '+response.status);
   const payload=await response.json();
   const items=Array.isArray(payload.data)?payload.data:[];
