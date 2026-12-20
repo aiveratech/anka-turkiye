@@ -59,6 +59,62 @@
   .kev-tools button:last-child{grid-column:2}
 }
 
+
+/* Dedicated phone layout: readable typography and compact navigation */
+@media (max-width: 600px) {
+  html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+  body { font-size: 14px; overflow-x: hidden; }
+  .sidebar { padding: 8px 10px; gap: 9px; min-height: 54px; }
+  .brand { padding: 0; }
+  .brand-copy { display: none; }
+  .mark { width: 36px; height: 36px; flex-basis: 36px; }
+  .nav { gap: 5px; }
+  .nav .navlink { font-size: 12px; line-height: 1.2; padding: 10px 11px; }
+  header { height: 46px; padding: 0 12px; }
+  .crumb { font-size: 12px; }
+  .api-status { font-size: 10px; }
+  .content { padding: 18px 12px 28px; }
+  .intro { margin-bottom: 16px; }
+  .intro h1 { font-size: 29px; line-height: 1.15; }
+  .intro p { font-size: 13px; line-height: 1.55; max-width: 42rem; }
+  .eyebrow { font-size: 10px; letter-spacing: .9px; }
+  .date { font-size: 10px; }
+  .cyber-hero { padding: 20px 17px; border-radius: 10px; }
+  .cyber-hero h2 { font-size: clamp(25px, 7vw, 32px); line-height: 1.15; }
+  .cyber-hero p { font-size: 13px; line-height: 1.65; }
+  .cyber-grid { grid-template-columns: 1fr; gap: 10px; }
+  .cyber-card { padding: 16px; border-radius: 9px; }
+  .cyber-card .symbol { font-size: 22px; }
+  .cyber-card h3 { font-size: 15px; margin: 8px 0 6px; }
+  .cyber-card p { font-size: 12px; line-height: 1.55; }
+  .kev-panel { margin-top: 14px; padding: 15px 12px; border-radius: 9px; }
+  .kev-head h2 { font-size: 18px; line-height: 1.3; }
+  .kev-meta { font-size: 11px; line-height: 1.55; overflow-wrap: anywhere; }
+  .kev-state { font-size: 11px; }
+  .kev-tools { display: grid; grid-template-columns: minmax(0,1fr) auto auto; gap: 7px; }
+  .kev-tools input { grid-column: 1 / -1; width: 100%; min-width: 0; min-height: 42px; font-size: 14px; padding: 10px 11px; }
+  .kev-tools button { min-height: 40px; padding: 9px 14px; font-size: 12px; }
+  .kev-table-wrap { overflow: visible; }
+  .kev-table { width: 100%; min-width: 0; font-size: 12px; }
+  .kev-table tbody { gap: 10px; }
+  .kev-table tbody tr { grid-template-columns: 1fr 1fr; gap: 8px 10px; padding: 13px; border-radius: 9px; }
+  .kev-table td { font-size: 12px; line-height: 1.5; }
+  .kev-table td:first-child { font-size: 13px; }
+  .kev-table td:nth-child(2) { font-size: 13px; }
+  .kev-table td:nth-child(3) { font-size: 12px; }
+  .kev-table td:nth-child(4), .kev-table td:nth-child(5) { font-size: 11px; }
+  .kev-notice, .status-note { font-size: 11px; line-height: 1.6; padding: 12px; }
+  .module-actions a { font-size: 11px; }
+}
+@media (max-width: 380px) {
+  .sidebar { gap: 6px; padding-inline: 7px; }
+  .nav .navlink { font-size: 11px; padding: 9px 8px; }
+  .content { padding-inline: 9px; }
+  .kev-tools { grid-template-columns: minmax(0,1fr) auto; }
+  .kev-tools button:last-child { grid-column: 2; }
+  .kev-table tbody tr { padding: 11px; }
+}
+
 </style></head><body><div class="shell"><aside class="sidebar"><a class="brand" href="index.html" aria-label="ANKA ana sayfa"><span class="mark" aria-hidden="true"><svg viewBox="0 0 128 128"><g fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path stroke-width="4" d="M64 103V59m0 10C48 61 34 47 27 25c19 4 32 14 37 34 5-20 18-30 37-34-7 22-21 36-37 44"/><path stroke-width="5" d="M61 51c-9-8-13-18-11-30 8 5 13 13 14 24 3-11 10-18 21-21-1 13-8 23-21 29"/><path stroke-width="3.5" d="M57 68 43 61 31 48 17 44M55 76 38 73 25 63 12 63M53 84 38 86 25 81 14 87M71 68 85 61 97 48 111 44M73 76 90 73 103 63 116 63M75 84 90 86 103 81 114 87"/></g><circle cx="64" cy="58" r="3.5" fill="currentColor"/></svg></span><span class="brand-copy"><b>ANKA</b><small>TÜRKİYE DİJİTAL ZEKÂ</small><i>GÖZLEM • ANALİZ • ÖNGÖRÜ</i></span></a><div class="workspace">● TÜRKİYE ÇALIŞMA ALANI</div><nav class="nav"><label>GENEL MERKEZ</label><a class="navlink" href="index.html">⌂　Ana Panel</a><label>GÜVENLİK GÖZLEMİ</label><a class="navlink" href="cyber-watch.html">⌁　Cyber Watch</a><label>EARTH WATCH</label><a class="navlink" href="earth-watch.html">◈　Yer Gözlem</a><a class="navlink" href="su-gozlem.html">≈　Su Gözlem</a></nav><div class="sidefoot"><b>◌　Modül durumu</b><small>CISA KEV entegrasyonu · Canlı katalog</small></div></aside><main class="main"><header><div class="crumb"><a href="index.html">ANKA</a>　/　<b>Cyber Watch</b></div><div class="topright"><span class="api-status" id="apiStatus"><i></i> CISA KEV bağlantısı kontrol ediliyor</span></div></header><section class="content"><div class="intro"><div><small class="eyebrow">SİBER GÜVENLİK / SAVUNMA ODAKLI GÖZLEM</small><h1>Cyber <em>Watch.</em></h1><p>Kamuya açık güvenlik bildirimlerini ve kurumsal savunma göstergelerini tek çalışma alanında değerlendirin.</p></div><span class="date">ANKA MODÜLÜ</span></div><section class="cyber-hero"><small class="eyebrow">ANKA • CYBER INTELLIGENCE</small><h2>Dijital riskleri görünür kılın.</h2><p>Cyber Watch; güvenilir kaynaklardan yayımlanan güvenlik duyurularını, bilinen zafiyet kayıtlarını ve savunma ekiplerinin kurumsal varlık envanteriyle ilişkilendirebileceği risk göstergelerini bir araya getirmek üzere tasarlanmıştır.</p></section><div class="cyber-grid"><article class="cyber-card"><span class="symbol">◎</span><h3>Güvenlik duyuruları</h3><p>Resmî CERT ve üretici bildirimlerinin kaynak, yayın tarihi ve önem derecesiyle izlenmesi.</p></article><article class="cyber-card"><span class="symbol">⌘</span><h3>Zafiyet görünürlüğü</h3><p>Kamuya açık CVE kayıtlarının ürün, sürüm ve etki bilgileriyle savunma amaçlı takibi.</p></article><article class="cyber-card"><span class="symbol">◇</span><h3>Kurumsal risk görünümü</h3><p>Kullanıcının yetkili olduğu varlık envanterinde güvenlik durumu ve iyileştirme önceliklerinin raporlanması.</p></article></div><section class="kev-panel" aria-labelledby="kevTitle"><div class="kev-head"><div><small class="eyebrow">CANLI KAMUYA AÇIK KAYNAK</small><h2 id="kevTitle">Bilinen istismar edilen zafiyetler</h2><div class="kev-meta" id="kevMeta">CISA KEV kataloğu · Bağlantı kuruluyor…</div></div><span class="kev-state" id="kevState" role="status" aria-live="polite">Veri bekleniyor</span></div><form class="kev-tools" id="kevSearch"><input id="kevQuery" type="search" maxlength="120" placeholder="CVE, üretici veya ürün ara…" aria-label="CVE, üretici veya ürün ara"><button type="submit">Ara</button><button type="button" id="kevRefresh">Yenile</button></form><div class="kev-table-wrap"><table class="kev-table"><thead><tr><th>CVE</th><th>Zafiyet</th><th>Üretici / Ürün</th><th>Yayın tarihi</th><th>Önerilen işlem tarihi</th></tr></thead><tbody id="kevRows"><tr><td colspan="5" class="kev-empty">CISA kataloğu yükleniyor…</td></tr></tbody></table></div><div class="kev-notice" id="kevNotice">Bu katalog, kamuya açık ve bilinen istismar edilen zafiyetleri listeler. Bir kaydın katalogda bulunması, ANKA kullanıcısının sistemlerinde bu zafiyetin bulunduğu anlamına gelmez.</div></section><div class="status-note"><b>Veri ve güvenlik sınırları:</b> CISA KEV kataloğu canlı API üzerinden sunulur; diğer canlı tehdit akışları ve kurumsal varlık envanteri entegrasyonları bu sürümde kapsam dışıdır. İzinsiz erişim, saldırı yürütme, hedef seçimi veya zararlı yazılım işlevleri sunulmaz. Yalnızca savunma, farkındalık ve kamuya açık güvenlik verileri hedeflenir.</div><div class="module-actions"><a href="index.html">← Ana panele dön</a><a href="su-gozlem.html">Su Gözlem modülüne git →</a></div></section></main></div><script>
 (()=>{const base=(window.ANKA_API_BASE_URL||'https://anka-api-preview.onrender.com').replace(/\/$/,'');const rows=document.getElementById('kevRows'),state=document.getElementById('kevState'),meta=document.getElementById('kevMeta'),notice=document.getElementById('kevNotice'),query=document.getElementById('kevQuery'),apiStatus=document.getElementById('apiStatus');if(!rows)return;const esc=v=>String(v??'—').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));async function load(){state.classList.remove('error');state.textContent='CISA kataloğu alınıyor…';if(apiStatus)apiStatus.textContent='CISA KEV bağlantısı kontrol ediliyor';rows.innerHTML='<tr><td colspan="5" class="kev-empty">Kayıtlar yükleniyor…</td></tr>';try{const params=new URLSearchParams({limit:'50'});if(query.value.trim())params.set('q',query.value.trim());const response=await fetch(base+'/sources/cisa/known-exploited-vulnerabilities?'+params.toString(),{headers:{Accept:'application/json'}});if(!response.ok)throw new Error('API yanıtı: HTTP '+response.status);const payload=await response.json();if(!Array.isArray(payload.data))throw new Error('Beklenmeyen veri biçimi');rows.innerHTML=payload.data.length?payload.data.map(v=>'<tr><td>'+esc(v.cveID)+'</td><td>'+esc(v.vulnerabilityName)+'</td><td>'+esc(v.vendorProject)+' / '+esc(v.product)+'</td><td>'+esc(v.dateAdded)+'</td><td>'+esc(v.dueDate)+'</td></tr>').join(''):'<tr><td colspan="5" class="kev-empty">Aramanızla eşleşen kayıt bulunamadı.</td></tr>';const s=payload.source||{};meta.textContent='CISA KEV · Katalog sürümü '+esc(s.catalog_version)+' · Yayın '+esc(s.date_released)+' · Katalog toplamı '+esc(s.catalog_count)+' kayıt · Son alım '+esc(s.fetched_at);state.textContent=payload.count+' kayıt gösteriliyor / '+payload.total+' eşleşme';if(apiStatus)apiStatus.textContent='CISA KEV bağlantısı aktif';notice.textContent=payload.notice||'CISA KEV kamuya açık güvenlik kataloğudur.';}catch(error){console.error('ANKA CISA KEV:',error);state.classList.add('error');state.textContent='Kaynak verisi alınamadı';if(apiStatus)apiStatus.textContent='CISA KEV bağlantısı kurulamadı';rows.innerHTML='<tr><td colspan="5" class="kev-empty">CISA kataloğu şu anda yüklenemiyor. Biraz sonra yeniden deneyin.</td></tr>';meta.textContent='CISA KEV API bağlantısı kontrol edilemedi.';}}document.getElementById('kevSearch').addEventListener('submit',e=>{e.preventDefault();load()});document.getElementById('kevRefresh').addEventListener('click',load);load();})();
 </script></body></html>
