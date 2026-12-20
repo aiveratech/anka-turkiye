@@ -93,3 +93,8 @@ Koşulları doğrulanmayan servisler etkinleştirilmez. AFAD adapter'ı kaynak a
 - İş akışı Cloud_Mask byte 0, 5-km Latitude/Longitude SDS'leri, 5×5 merkez piksel örneklemesi ve GeoJSON üretimini ardışık çalıştırır. Çıktı dosyası geçici dosyaya yazılır ve işlem başarılı olursa atomik olarak hedefe taşınır.
 - GeoJSON metadata'sı ürün, sensör, kaynak dosya, örnekleme yöntemi, 5-km nadir çözünürlüğü, kuyruk piksel sayısı ve kalite uyarısını taşır. Ham byte değerleri bağımsız doğrulanmış bulut sınıfı veya afet tespiti değildir; GIBS hizalaması ve yeniden projeksiyon yapılmaz.
 - Dönüştürme testi HDF4 API'sini taklit eden fixture kullanır; gerçek bir NASA HDF4 granülüyle uçtan uca doğrulama henüz yapılmamıştır.
+
+
+## Su Gözlem kaynak değerlendirmesi
+
+Aday hidroloji kaynaklarının erişim, güncellik, çözünürlük ve entegrasyon kabul kapıları için [Su Gözlem kaynak değerlendirmesine](water-watch-assessment.md) bakın. Bu belge canlı adaptör bulunduğu anlamına gelmez.
