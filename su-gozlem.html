@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#071a33">
+<meta name="description" content="ANKA Su Gözlem — su kaynakları, havzalar ve hidrolojik riskler.">
+<title>Su Gözlem | ANKA</title>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Noto+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="styles.css">
+<style>
+.water-hero{padding:30px;border:1px solid #174c69;border-radius:18px;background:radial-gradient(circle at 85% 10%,#124b65 0,transparent 38%),linear-gradient(130deg,#0b2945,#071a33);color:#eefaff}
+.water-hero h1{font-size:clamp(30px,5vw,48px);margin:10px 0}.water-hero p{max-width:760px;color:#b8d2df;line-height:1.7}
+.water-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px;margin-top:20px}
+.water-card{padding:22px;border:1px solid var(--line,#dce4e9);border-radius:14px;background:var(--panel,#fff);min-height:155px}
+.water-card h2{font-size:17px;margin:12px 0 8px}.water-card p{font-size:13px;line-height:1.6;color:var(--muted,#718096);margin:0}
+.water-icon{font-size:24px;color:#20a9cf}
+.source-note{margin-top:18px;padding:16px;border-left:3px solid #22a6d5;background:#eaf7fb;color:#17445a;border-radius:8px;font-size:13px;line-height:1.65}
+.backlink{display:inline-block;margin:18px 0;color:#168eae;text-decoration:none;font-weight:700}
+@media(max-width:760px){.water-grid{grid-template-columns:1fr}.water-hero{padding:22px}}
+</style>
+</head>
+<body>
+<div class="shell">
+<aside class="sidebar">
+<a class="brand" href="index.html" aria-label="ANKA ana sayfa"><span class="mark" aria-hidden="true"><svg viewBox="0 0 128 128"><g fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path stroke-width="4" d="M64 103V59m0 10C48 61 34 47 27 25c19 4 32 14 37 34 5-20 18-30 37-34-7 22-21 36-37 44"/><path stroke-width="5" d="M61 51c-9-8-13-18-11-30 8 5 13 13 14 24 3-11 10-18 21-21-1 13-8 23-21 29"/><path stroke-width="3.5" d="M57 68 43 61 31 48 17 44M55 76 38 73 25 63 12 63M53 84 38 86 25 81 14 87M71 68 85 61 97 48 111 44M73 76 90 73 103 63 116 63M75 84 90 86 103 81 114 87"/></g><circle cx="64" cy="58" r="3.5" fill="currentColor"/></svg></span><span class="brand-copy"><b>ANKA</b><small>TÜRKİYE DİJİTAL ZEKÂ</small><i>GÖZLEM • ANALİZ • ÖNGÖRÜ</i></span></a>
+<div class="workspace">● TÜRKİYE ÇALIŞMA ALANI</div>
+<nav class="nav"><label>GENEL MERKEZ</label><a class="navlink" href="index.html">⌂　Ana Panel</a><label>EARTH WATCH</label><a class="navlink" href="earth-watch.html">◈　Yer Gözlem</a><a class="navlink" href="su-gozlem.html">≈　Su Gözlem</a></nav>
+<div class="sidefoot"><b>◌　Modül durumu</b><small>Veri kaynakları entegrasyon bekliyor</small></div>
+</aside>
+<main class="main">
+<header><div class="crumb"><a href="index.html">ANKA</a>　/　<b>Earth Watch</b>　/　<b>Su Gözlem</b></div><div class="topright"><span class="api-status"><i></i> Veri bağlantısı bekleniyor</span></div></header>
+<section class="content">
+<div class="intro"><div><small class="eyebrow">EARTH WATCH / HİDROLOJİK GÖZLEM</small><h1>Su <em>Gözlem.</em></h1><p>Türkiye'nin su varlıklarını, havzalarını ve hidrolojik değişimlerini tek çalışma alanında inceleyin.</p></div><span class="date">ANKA MODÜLÜ</span></div>
+<section class="water-hero"><small class="eyebrow">ANKA • WATER INTELLIGENCE</small><h1>Su kaynaklarını anlayın.</h1><p>Göl ve barajların değişimini, taşkın tehlikelerini ve kuraklık göstergelerini güvenilir kaynaklardan gelen verilerle izlemek için tasarlanan hidrolojik gözlem alanı.</p></section>
+<div class="water-grid">
+<article class="water-card"><span class="water-icon">◉</span><h2>Göl ve barajlar</h2><p>Su yüzey alanı değişimleri, seviye ve doluluk verileri ile rezervuar eğilimleri.</p></article>
+<article class="water-card"><span class="water-icon">⌁</span><h2>Taşkın ve su baskını</h2><p>Yağış, akış ve taşkın duyarlılığı göstergelerinin havza ölçeğinde izlenmesi.</p></article>
+<article class="water-card"><span class="water-icon">◌</span><h2>Kuraklık göstergeleri</h2><p>Yağış anomalileri, toprak nemi ve su stresi göstergelerinin zamansal karşılaştırması.</p></article>
+</div>
+<div class="source-note"><b>Veri şeffaflığı:</b> Bu sürüm modülün arayüz iskeletidir. Henüz doğrulanmış hidroloji veri kaynakları bağlanmadı. Bu nedenle gerçek baraj doluluk oranı, su seviyesi, taşkın riski veya kuraklık ölçümü gösterilmemektedir. Kaynak entegrasyonları doğrulandıkça ölçümler, tarih damgaları ve kaynak bilgileri burada yayımlanacaktır.</div>
+<a class="backlink" href="index.html">← Ana panele dön</a>
+</section>
+</main>
+</div>
+</body>
+</html>
