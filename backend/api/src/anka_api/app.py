@@ -26,6 +26,7 @@ from anka_data.adapters import MODIS_METADATA, adapt_modis_geojson
 from anka_data.quality import assess_observations_quality
 from anka_api.database import ObservationRepository
 from afad_source import AFAD_SOURCE, AfadEarthquakeClient, AfadSourceError
+from anka_api.cisa_source import CisaKevSourceError, get_kev_catalog
 
 
 logger = logging.getLogger(__name__)
@@ -1227,3 +1228,52 @@ async def fused_observations(
         "ve sorgu limitine giren kayıtları kapsar."
     )
     return payload
+
+@app.get("/sources/cisa/known-exploited-vulnerabilities")
+async def cisa_known_exploited_vulnerabilities(
+    request: Request,
+    q: str | None = Query(default=None, min_length=1, max_length=120),
+    limit: int = Query(default=50, ge=1, le=100),
+):
+    """Return cached public CISA KEV entries for defensive awareness."""
+    try:
+        catalog = await get_kev_catalog()
+    except CisaKevSourceError:
+        raise HTTPException(
+            status_code=502,
+            detail="CISA güvenlik kataloğuna şu anda erişilemiyor.",
+        ) from None
+
+    entries = catalog["vulnerabilities"]
+    if q:
+        needle = q.casefold()
+        searchable_fields = (
+            "cveID", "vendorProject", "product", "vulnerabilityName", "shortDescription"
+        )
+        entries = [
+            item for item in entries
+            if any(needle in str(item.get(field, "")).casefold() for field in searchable_fields)
+        ]
+
+    return {
+        "data": entries[:limit],
+        "count": min(len(entries), limit),
+        "total": len(entries),
+        "limit": limit,
+        "query": q,
+        "source": {
+            "id": "cisa-kev",
+            "name": "CISA Known Exploited Vulnerabilities",
+            "url": "https://www.cisa.gov/known-exploited-vulnerabilities-catalog",
+            "feed_url": "https://www.cisa.gov/sites/default/files/feeds/known_exploited_vulnerabilities.json",
+            "catalog_version": catalog.get("catalogVersion"),
+            "date_released": catalog.get("dateReleased"),
+            "catalog_count": catalog.get("count"),
+            "fetched_at": catalog.get("fetched_at"),
+        },
+        "notice": (
+            "Bu katalog, kamuya açık ve bilinen istismar edilen zafiyetleri listeler; "
+            "tek başına ANKA kullanıcısının sistemlerinde zafiyet bulunduğunu göstermez."
+        ),
+        "request_id": request.state.request_id,
+    }
