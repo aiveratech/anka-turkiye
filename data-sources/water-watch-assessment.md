@@ -91,3 +91,28 @@ Bu siteler DSİ veya MGM'nin resmî servisi değildir. Bu incelemede API uç nok
 - Bu inceleme oturumunda portal sayfası web erişim aracında açılamadı; çalışma ortamından yapılan HTTPS isteği de DNS çözümleme hatasıyla sonuçlandı.
 - Bu iki hata, DSİ portalının kapalı olduğunu veya veri uç noktası bulunmadığını kanıtlamaz. Dolayısıyla henüz portalın HTML/JavaScript dosyaları veya tarayıcı ağ istekleri incelenemedi.
 - Sonuç: Portalın veri API'si tespit edilmedi; “API yok” sonucu çıkarılmadı. Yeniden deneme için farklı ağ/normal tarayıcı üzerinden sayfa ve Network kayıtları gerekir.
+
+
+## 6. Copernicus — göl ve nehir su seviyesi (yeni aday)
+
+CLMS ürün kataloğunda, aylık su yüzeyi rasterından ayrı olarak iki küresel vektör ürün listeleniyor:
+
+- Göl su seviyesi: `wl-lakes_global_vector_daily_v2`, 1992–günümüz.
+- Nehir su seviyesi: `wl-rivers_global_vector_daily_v2`, 2002–günümüz.
+- Ölçüm: Radar altimetreleriyle su yüzeyinin jeoide göre yüksekliği; vektör biçiminde, uydu geçişlerine bağlı gözlemler.
+- Güncellik: CLMS ürün sayfası göl ürünü için gözlemden sonra 4 gün içinde erişilebilirliği belirtiyor.
+- Erişim: CDSE katalog dokümantasyonu OData, STAC, S3 ve ilgili katalog araçlarını listeliyor.
+
+Önemli sınırlamalar:
+- Bu veri baraj doluluk yüzdesi, hacim, işletme kotu veya DSİ ölçümü değildir.
+- Radar altimetreleri yalnızca uydu yer izlerinin altından geçen hedefleri ölçer; her göl/baraj her geçişte ölçülmez.
+- Ölçüm kalitesi su kütlesinin boyutuna, topoğrafyaya ve çevredeki yansıtıcı hedeflere bağlıdır.
+- Türkiye'deki göl/baraj istasyonlarının kapsaması ve gerçek kayıt sıklığı henüz örnek STAC/GeoJSON kayıtlarıyla doğrulanmadı.
+
+Durum: Resmî ürün tanımı, dönem, ölçüm türü ve katalog erişim kanalları doğrulandı; ANKA'dan Türkiye AOI için gerçek veri sorgusu/indirmesi ve istasyon eşlemesi henüz yapılmadı. Bu nedenle canlı entegrasyon sayılmaz.
+
+Resmî kaynaklar:
+- Göl su seviyesi ürün sayfası: https://land.copernicus.eu/en/products/water-bodies/water-level-lakes-near-real-time-v2.0
+- CDSE CLMS veri kataloğu: https://documentation.dataspace.copernicus.eu/Data/CopernicusServices/CLMS.html
+- STAC API dokümantasyonu: https://documentation.dataspace.copernicus.eu/APIs/STAC.html
+- WEkEO ürün tanımı: https://data.wekeo.copernicus.eu/data?dataset=EO%3ACLMS%3ADAT%3AWL_LAKES_DAILY_V2&view=dataset
