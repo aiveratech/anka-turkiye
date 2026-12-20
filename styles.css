@@ -112,3 +112,6 @@ footer{border-top:1px solid #dce4e9;margin-top:12px;padding-top:13px;color:#7c8c
 .nav button.active{background:linear-gradient(90deg,#0c9bb52b,#0c9bb50a);box-shadow:inset 2px 0 #50d7e5;color:#f4fcff}
 .sidefoot{border:1px solid #42c9d31c;background:linear-gradient(135deg,#ffffff0d,#ffffff05)}
 @media(max-width:800px){.brand{justify-content:center;padding:0 0 22px}.mark{width:43px;height:43px;flex-basis:43px}.mark svg{width:33px;height:33px}.brand-copy{display:none}}
+
+/* Türkçe karakter uyumu: ğ, Ğ, ş, Ş, ı, İ, ö, Ö, ü, Ü, ç, Ç */
+body,button,input,select,textarea{font-family:Inter,'Noto Sans',Arial,sans-serif;font-kerning:normal;text-rendering:optimizeLegibility}
