@@ -15,6 +15,7 @@ from uuid import uuid4
 
 import asyncpg
 from fastapi import FastAPI, Header, HTTPException, Query, Request
+from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -160,6 +161,22 @@ app = FastAPI(
     version="0.4.0",
     description="Source-aware geospatial observation API prototype.",
     lifespan=lifespan,
+)
+
+# Public dashboard access is read-only. Keep browser origins explicitly allowlisted.
+_allowed_origins = [
+    origin.strip()
+    for origin in os.getenv(
+        "ANKA_CORS_ORIGINS", "https://anka-dashboard.onrender.com"
+    ).split(",")
+    if origin.strip()
+]
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=_allowed_origins,
+    allow_credentials=False,
+    allow_methods=["GET", "OPTIONS"],
+    allow_headers=["Accept", "Content-Type", "X-Request-ID"],
 )
 
 
