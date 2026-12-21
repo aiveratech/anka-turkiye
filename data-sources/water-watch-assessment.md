@@ -116,3 +116,17 @@ Resmî kaynaklar:
 - CDSE CLMS veri kataloğu: https://documentation.dataspace.copernicus.eu/Data/CopernicusServices/CLMS.html
 - STAC API dokümantasyonu: https://documentation.dataspace.copernicus.eu/APIs/STAC.html
 - WEkEO ürün tanımı: https://data.wekeo.copernicus.eu/data?dataset=EO%3ACLMS%3ADAT%3AWL_LAKES_DAILY_V2&view=dataset
+
+
+## 7. CDSE STAC API geçişi — 21.12.2026
+
+CDSE, yeni SFEOS STAC kataloğunu `https://stac.opensearch.dataspace.copernicus.eu/v1` adresinde kullanıma açtı. Eski `https://stac.dataspace.copernicus.eu/v1` kataloğuyla paralel çalışıyor; resmî 9 Aralık 2026 duyurusuna göre 12 Ocak 2027'de yeni katalog ana STAC adresine yönlendirilecek ve eski uç noktanın yerini alacak.
+
+- Yeni API tabanı: `https://stac.opensearch.dataspace.copernicus.eu/v1`
+- Yeni tarayıcı: `https://browser.stac.opensearch.dataspace.copernicus.eu/`
+- Eski katalogdaki STAC öğelerinin yeni katalogda aynı olduğu, esas farkın SFEOS altyapısı ve sorgu yetenekleri olduğu CDSE duyurusunda belirtiliyor.
+- Yeni API için Türkiye AOI sorgusu bu çalışma ortamında henüz başarılı olmadı; koleksiyon URL'sini web erişim aracıyla açma denemesi internal error verdi. Bu nedenle kayıt sayısı, istasyonlar ve alan şeması hâlâ doğrulanmış değil.
+- Bir sonraki doğrulama: yeni API'de `wl-lakes_global_vector_daily_v2` ve `wl-rivers_global_vector_daily_v2` koleksiyonlarını sorgulamak; Türkiye bbox ile dönen gerçek Item kayıtlarının `geometry`, `datetime`, `properties` ve `assets` alanlarını incelemek.
+
+Resmî geçiş duyurusu: https://dataspace.copernicus.eu/news/2026-12-9-replacement-current-stac-catalogue-api-sfeos-stac-api
+Resmî STAC tarayıcısı: https://browser.stac.opensearch.dataspace.copernicus.eu/
