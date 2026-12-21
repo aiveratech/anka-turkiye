@@ -130,3 +130,20 @@ CDSE, yeni SFEOS STAC kataloğunu `https://stac.opensearch.dataspace.copernicus.
 
 Resmî geçiş duyurusu: https://dataspace.copernicus.eu/news/2026-12-9-replacement-current-stac-catalogue-api-sfeos-stac-api
 Resmî STAC tarayıcısı: https://browser.stac.opensearch.dataspace.copernicus.eu/
+
+
+## 8. Copernicus sanal istasyon envanteri ve ürün şeması — 21.12.2026
+
+- CLMS teknik kütüphanesinde “List of virtual stations – Lake and River Water Level version 2.0” başlıklı resmî envanter dosyası ve ayrı bir “List of locations – Lake Water Level version 2” kaynağı listeleniyor.
+- Envanter sayfasının indirme bağlantısı doğrulandı: https://land.copernicus.eu/en/technical-library/list-of-virtual-station-identifiers-near-real-time-water-level-lakes-and-rivers-v2.0/@@download/file
+- Bu çalışma ortamında dosyanın ikili içeriği indirilemedi. Bu nedenle Türkiye'ye ait istasyon sayısı, istasyon adları veya koordinatları çıkarılmadı; ülke kapsamı doğrulanmış sayılmıyor.
+- CLMS Ürün Kullanım Kılavuzu v2.2, su seviyesi ürün dosyalarının GeoJSON olduğunu; ürünün `properties`, `geometry` ve `data` bölümleri içerdiğini açıklıyor. Göl kayıtlarında `country` alanı ülke adlarını, `Basin` havza adını, `geometry` ise ölçüm konumunu tanımlamak için kullanılabiliyor.
+- Nehir sanal istasyonları sabit uydu yer izi/kesişim konumlarıdır; her uydu çevriminde bir gözlem hedeflenir. Kılavuz, ölçümün kalite süzgecinden geçtiğini ve yeterli sayıda yüksek frekanslı ölçüm olmadığında yükseklik ortalaması üretilmediğini belirtiyor.
+- Ürün ölçümü jeoide göre su yüzeyi yüksekliğidir. Bu değer tek başına baraj doluluk yüzdesi, hacim veya işletme kotu olarak yorumlanmayacak.
+
+Kaynaklar:
+- CLMS sanal istasyon envanteri: https://land.copernicus.eu/en/technical-library/list-of-virtual-station-identifiers-near-real-time-water-level-lakes-and-rivers-v2.0
+- CLMS göl/nehir su seviyesi ürün sayfası ve teknik doküman listesi: https://land.copernicus.eu/en/products/water-bodies/water-level-lakes-near-real-time-v2.0
+- Ürün Kullanım Kılavuzu v2.2, GeoJSON ve alan açıklamaları: https://land.copernicus.eu/en/technical-library/product-user-manual-near-real-time-water-level-lakes-and-rivers-v2.2/@@download/file
+
+Sonraki kabul adımı: resmî istasyon envanteri veya STAC Item dosyası indirilebilir hale geldiğinde Türkiye koordinatlarını ve göl/nehir adlarını gerçek kayıtlarla eşleştir; en az bir Türkiye kaydının tarih, yükseklik, kalite ve geometri alanlarını doğrula. Bu adım tamamlanana kadar Copernicus su seviyesi kaynağı aday olarak kalır, canlı veri olarak gösterilmez.
